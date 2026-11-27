@@ -6,6 +6,8 @@ import {ageSessionSnapshot} from '../../../../packages/protocol/src/session-snap
 export const OFFLINE_MS=120000;
 /** Pairing requests wait at most as long as the QR they answer (docs/51). */
 const PAIR_TTL_MS=5*60*1000;
+/** Signed PC with a phone list: only those phones. Otherwise every phone on the relay. */
+export function visibleFor(heartbeat,viewerId){return !(heartbeat?.signed===true&&Array.isArray(heartbeat.viewers))||heartbeat.viewers.includes(viewerId);}
 export class RemoteStore{
   constructor(path){
     this.db=new DatabaseSync(path);
@@ -40,7 +42,12 @@ export class RemoteStore{
       const last=previous?parseHeartbeat(JSON.parse(previous.heartbeat)):null;
       if(previous&&now<previous.last_seen){this.db.exec('ROLLBACK');return;}
       const insert=this.db.prepare('INSERT INTO activity(device_id,received_at,payload) VALUES(?,?,?)');
-      const record=event=>insert.run(v.deviceId,now,JSON.stringify({deviceName:v.name,...event}));
+      // A PC that requires signatures (docs/51 step 5): its name is not kept, and the plaintext
+      // the relay held from before is dropped the moment it switches.
+      const record=event=>insert.run(v.deviceId,now,JSON.stringify(v.signed?event:{deviceName:v.name,...event}));
+      if(v.signed&&last&&!last.signed)this.purgePlaintext(v.deviceId);
+      // Rows written before the relay stopped keeping names (a no-op once done).
+      if(v.signed)this.db.prepare("UPDATE activity SET payload=json_remove(payload,'$.deviceName') WHERE device_id=? AND json_extract(payload,'$.deviceName') IS NOT NULL").run(v.deviceId);
       if(!previous)record({kind:'device_first_seen'});
       else if(now-previous.last_seen>=60000)record({kind:'device_reconnected'});
       const prior=new Map((last?.sessions??[]).map(s=>[s.sessionKey,s]));
@@ -103,7 +110,7 @@ export class RemoteStore{
       this.db.exec('BEGIN IMMEDIATE');
       try{
         this.db.prepare('INSERT INTO offline_notices VALUES(?,?) ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen').run(row.device_id,row.last_seen);
-        this.db.prepare('INSERT INTO activity(device_id,received_at,payload) VALUES(?,?,?)').run(row.device_id,now,JSON.stringify({deviceName:h.name,kind:'device_offline',lastSeen:row.last_seen,active}));
+        this.db.prepare('INSERT INTO activity(device_id,received_at,payload) VALUES(?,?,?)').run(row.device_id,now,JSON.stringify({...(h.signed?{}:{deviceName:h.name}),kind:'device_offline',lastSeen:row.last_seen,active}));
         this.db.exec('COMMIT');marked++;
       }catch(e){this.db.exec('ROLLBACK');throw e;}
     }
@@ -294,14 +301,27 @@ export class RemoteStore{
     const get=this.db.prepare('SELECT behavior,answers,remember FROM approval_decisions WHERE approval_id=? AND device_id=?');
     return ids.flatMap(id=>{const r=get.get(id,heartbeat.deviceId);return r?[{approvalId:id,behavior:r.behavior,...(r.answers?{answers:JSON.parse(r.answers)}:{}),...(r.remember?{remember:r.remember}:{})}]:[];});
   }
-  activity(allowed,now){
-    return this.db.prepare('SELECT * FROM activity WHERE received_at>=? ORDER BY id DESC LIMIT 5000').all(now-7*86400000).filter(row=>allowed.has(row.device_id)).slice(0,100).map(row=>({id:row.id,deviceId:row.device_id,receivedAt:row.received_at,...JSON.parse(row.payload)}));
+  activity(allowed,now,viewerId=null){
+    const seen=new Map();const visible=id=>{if(!seen.has(id))seen.set(id,this.visibleTo(id,viewerId));return seen.get(id);};
+    return this.db.prepare('SELECT * FROM activity WHERE received_at>=? ORDER BY id DESC LIMIT 5000').all(now-7*86400000).filter(row=>allowed.has(row.device_id)&&visible(row.device_id)).slice(0,100).map(row=>({id:row.id,deviceId:row.device_id,receivedAt:row.received_at,...JSON.parse(row.payload)}));
+  }
+  /** Step 5 tenancy: a PC that requires signatures and names its phones is visible only to them. */
+  visibleTo(deviceId,viewerId){
+    if(!viewerId)return true;
+    const row=this.db.prepare('SELECT heartbeat FROM devices WHERE device_id=?').get(deviceId);
+    if(!row)return true;
+    try{return visibleFor(JSON.parse(row.heartbeat),viewerId);}catch{return false;}
+  }
+  /** Everything readable the relay kept for a PC before it required signatures. */
+  purgePlaintext(deviceId){
+    for(const t of ['activity','approval_decisions','commands','diffs','transcripts'])this.db.prepare(`DELETE FROM ${t} WHERE device_id=?`).run(deviceId);
   }
   list(allowed,now,viewerId=null){
     const devices=[];
     for(const row of this.db.prepare('SELECT * FROM devices ORDER BY last_seen DESC,device_id').all()){
       if(!allowed.has(row.device_id))continue;
       const v=parseHeartbeat(JSON.parse(row.heartbeat));
+      if(viewerId&&!visibleFor(v,viewerId))continue;
       const online=now>=row.last_seen&&now-row.last_seen<60000;
       devices.push({...v,quota:freshQuota(v.quota,{now,deviceOnline:online}),quotas:(v.quotas??(v.quota?[v.quota]:[])).map(q=>freshQuota(q,{now,deviceOnline:online})).filter(Boolean),lastSeen:row.last_seen,online,approvals:online?this.pendingApprovals(row.device_id,now):[],away:this.away(row.device_id),commandResults:undefined,remoteControl:online&&v.remoteControl===true,workspaces:v.workspaces??[],managed:v.managed??[],commands:viewerId?this.recentCommands(row.device_id,viewerId,now):[],...(v.sessions===undefined?{}:{sessions:ageSessionSnapshot(v.sessions,{now,deviceOnline:online})})});
     }

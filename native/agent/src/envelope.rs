@@ -42,12 +42,14 @@ fn hb_sig_message(device:&[u8;16],epoch:u64,seq:u64,keys:&[u8],boxed:&[u8])->Vec
 }
 
 /// The plaintext the relay keeps: ids, states and times, no names, prompts, replies, summaries,
-/// usage, folder names or project data. The PC name stays for the relay's own notices (docs/51 §7).
+/// usage, folder names or project data, nor the PC's name (the relay sees "PC").
 pub fn skeleton(full:&Value)->Value{
     let mut s=serde_json::Map::new();
-    for k in ["protocol","deviceId","name","platform","providers","inventory","collectorEnabled","away","remoteControl","commandResults","signed","trustedPhones"]{
+    for k in ["protocol","deviceId","platform","providers","inventory","collectorEnabled","away","remoteControl","commandResults","signed","trustedPhones","viewers"]{
         if let Some(v)=full.get(k){s.insert(k.into(),v.clone());}
     }
+    // Step 5: the PC's own name is in the box only.
+    s.insert("name".into(),json!("PC"));
     if let Some(rows)=full.get("sessions").and_then(Value::as_array){
         s.insert("sessions".into(),Value::Array(rows.iter().map(|r|{let mut r=r.clone();if let Some(o)=r.as_object_mut(){for k in ["project","activity","lastReply"]{o.remove(k);}}r}).collect()));
     }

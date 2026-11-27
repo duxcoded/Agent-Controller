@@ -153,7 +153,7 @@ export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=fal
         if(auth.role!=='viewer')return reply(res,403,{error:'wrong_scope'});
         if(req.headers['content-type']!=='application/json')return reply(res,415,{error:'unsupported_media_type'});
         let c;try{c=parseCommandRequest(await body(req));}catch{return reply(res,400,{error:'invalid_request'});}
-        if(!devices.allowed().has(c.deviceId))return reply(res,404,{error:'unknown_target'});
+        if(!devices.allowed().has(c.deviceId)||!store.visibleTo(c.deviceId,auth.id))return reply(res,404,{error:'unknown_target'});
         if(!c.signed&&store.requiresSigned(c.deviceId))return reply(res,409,{error:'e2ee_required'});
         const result=store.queueCommand(c,auth.id,now());
         if(result!=='ok')return reply(res,{remote_control_off:403,unknown_target:404,duplicate:409,queue_full:429,expired:410}[result]??400,{error:result});
@@ -204,7 +204,7 @@ export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=fal
       }
       if(req.method==='GET'&&path==='/v1/activity'){
         if(auth.role!=='viewer')return reply(res,403,{error:'wrong_scope'});
-        return reply(res,200,{mode:'self-hosted',events:store.activity(devices.allowed(),at)});
+        return reply(res,200,{mode:'self-hosted',events:store.activity(devices.allowed(),at,auth.id)});
       }
       return reply(res,404,{error:'not_found'});
     }catch(e){if(!res.headersSent&&!res.destroyed)reply(res,e.message==='body_too_large'?413:400,{error:'invalid_or_unavailable'});}

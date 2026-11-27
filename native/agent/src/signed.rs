@@ -189,6 +189,10 @@ impl Runtime{
         crate::trust::save(&self.dir,&self.mac,&s).ok()?;
         Some(s.epoch)
     }
+    /// Relay logins of the trusted phones, when every one of them has one.
+    pub fn trusted_viewers(&self)->Option<Vec<String>>{
+        match self.trust(){crate::trust::Loaded::Ok(s) if !s.phones.is_empty()=>s.phones.iter().map(|p|p.viewer_id.clone()).collect(),_=>None}
+    }
     /// (short id, X25519 key) of each trusted phone: who gets the heartbeat's content key.
     pub fn wrap_targets(&self)->Vec<(String,[u8;32])>{
         match self.trust(){crate::trust::Loaded::Ok(s)=>s.phones.iter().filter_map(|p|Some((to_hex(&sha256(&hex32(&p.ed25519)?)[..8]),hex32(&p.x25519)?))).collect(),_=>vec![]}

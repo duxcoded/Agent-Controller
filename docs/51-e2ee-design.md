@@ -1,6 +1,6 @@
 # 51 — End-to-end encryption and command signing (design v2)
 
-Status 2026-11-26: v2 after an adversarial review of v1. Step 1 done (Rust `native/e2ee` and Dart `apps/mobile/lib/core/e2ee`, byte-identical on the RFC 9180 A.1, RFC 8032 and shared vectors). Step 2 done, with one-QR onboarding: the desktop's Add a phone QR (v2) carries a one-time relay code, so a new phone connects and pairs in one scan; removing a phone signs it out of the relay after a push. Step 3 done and verified on a real PC and Android phone through the deployed relay (2026-11-26 21:53–21:56): signed Away on/off, a signed Run and a signed Allow decision; the relay stored only ciphertext and dropped it once delivered. Step 4 in progress (2026-11-27): agent and relay done and tested (`native/agent/src/envelope.rs`, `tests/e2ee-heartbeat.test.mjs`, phone fixture `tests/fixtures/e2ee-step4.json`); the phone side and the real check are next. Step 5 (clean-up, external review) not started.
+Status 2026-11-26: v2 after an adversarial review of v1. Step 1 done (Rust `native/e2ee` and Dart `apps/mobile/lib/core/e2ee`, byte-identical on the RFC 9180 A.1, RFC 8032 and shared vectors). Step 2 done, with one-QR onboarding: the desktop's Add a phone QR (v2) carries a one-time relay code, so a new phone connects and pairs in one scan; removing a phone signs it out of the relay after a push. Step 3 done and verified on a real PC and Android phone through the deployed relay (2026-11-26 21:53–21:56): signed Away on/off, a signed Run and a signed Allow decision; the relay stored only ciphertext and dropped it once delivered. Step 4 done and verified on a real PC and two Android phones through the deployed relay (2026-11-27). Step 5 done in code (2026-11-27): tenancy, no PC name at the relay, purge on switch, checks on the PC, threat model (section 10). **The external review is still open**, so the wording rule below still applies.
 
 **Wording:** until steps 1–5 ship and an external review is done, no page, store listing or doc may say "end-to-end encrypted" (docs/05, docs/07).
 
@@ -163,6 +163,17 @@ Step 3 goes first after pairing: it closes remote code execution. Steps 3 and 4 
 - **Epoch counter** is kept in the MACed trust file (`e2ee.json`), not the vault; the content key exists only in the agent's memory.
 - **Replies** are sealed to the phone that asked (the trusted phone that signed the command) and signed by the PC.
 
+### Step 5 as built
+- **Tenancy:** a PC that requires signatures sends `viewers`, the relay logins of its trusted phones (recorded when each phone paired through the relay). Only those phones get the PC in their device list, its activity and its push, and only they can queue commands for it. Pairing (`POST /v1/pair/{deviceId}`) stays open so a new phone can join. A phone paired before logins were recorded has no login on the PC; while any such phone is trusted, the PC sends no list and every phone on the relay sees it. Pairing that phone again turns the filter on.
+- **No PC name at the relay:** the skeleton says `PC`, the real name is in the box, and the relay's activity rows for a signed PC carry no name.
+- **Purge on switch:** the first signed heartbeat deletes the PC's activity, decisions, commands, chats and diffs the relay kept from before.
+- **Checks on the PC:** for signed commands the relay sees only the type, so the PC does every content check itself:
+  - decision digest and answers (`approvals::resolve_signed`);
+  - a diff only for a file in the project's changed list (`projects::diff`);
+  - continue only when allowed (`control::can_continue`);
+  - Remote control on and the folder allowed (`control::Runner::execute`).
+  The relay keeps shape, size and rate checks.
+
 ## 8. Open questions
 
 1. **Several phones:** a trusted phone vouches for a new one by signing its key, with confirmation on the PC.
@@ -187,3 +198,24 @@ Step 3 goes first after pairing: it closes remote code execution. Steps 3 and 4 
   - pairing hardening: consume once, confirm, binary MAC;
   - rollout traps: `e2ee_required`, no fallback on old relays;
   - sizes and nonce limits.
+
+## 10. Threat model (step 5)
+
+| Who | Can | Cannot |
+|---|---|---|
+| **Relay operator or anyone who controls the relay** | See which PCs and phones exist and when they are online; see the session ids, states, timestamps and agent types in the skeleton; see command types and sizes; delay, drop or replay what it forwards; withhold approvals; refuse service | Read project or folder names, the PC's name, replies, chats, diffs, prompts, approval details or usage (all in boxes only trusted phones open); make the PC act (commands, decisions and Away are signed by a trusted phone and checked, replays are refused by id and time); make a phone display something the PC did not send (the box is signed by the pinned PC key; old boxes are refused by epoch and seq); add a phone (adding needs the user's click on the PC after a face-to-face QR) |
+| **Another user of a shared relay** | Pair with a PC only through that PC's QR, which needs the PC owner's click | See or command a signed PC that does not list them (tenancy, enforced by an honest relay) |
+| **Network attacker** | Nothing beyond the relay operator's view; TLS protects the transport | Same as the relay |
+| **Lost or stolen phone** | Act as the user while unlocked and trusted | Keep access once the phone is removed in the desktop app: its signature is refused, a new epoch starts and its relay login is revoked |
+| **Prompt-injected agent on the PC** | Run tools the user allows; read files the user can read | Add a phone or an Always allow rule (the trust list and project rules are MACed with a vault key, and edits outside Pygg Sync are refused); approve its own prompts |
+| **Malware with the user's OS account** | Everything the user can do | Out of scope |
+
+**Residual risks:**
+- Metadata stays visible: session timing, agent types, command types and counts.
+- Phones paired before relay logins were recorded see no tenancy filter until they are paired again.
+- Phone keys live in the OS keystore, not in hardware.
+- There is no key backup: a reinstalled PC gets new keys and its phones must be paired again.
+
+**Before saying "end-to-end encrypted":**
+- an external review of `native/e2ee`, `envelope.rs`, `signed.rs`, `pairing.rs` and the phone's `lib/core/e2ee`;
+- an independent re-run of the step 3–5 exit checks.

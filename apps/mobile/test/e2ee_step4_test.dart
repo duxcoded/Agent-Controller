@@ -129,7 +129,7 @@ void openerTests() {
     final unverified = Device.fromJson(await opener().open(bare));
     expect(unverified.privacy, Privacy.unverified);
     expect(unverified.approvals, isEmpty);
-    expect(unverified.name, 'studio');
+    expect(unverified.name, 'PC');
     final other = HeartbeatOpener(keys: _OtherKeys(), now: () => DateTime.fromMillisecondsSinceEpoch(1000));
     final removed = Device.fromJson(await other.open(relayEntry()));
     expect(removed.privacy, Privacy.notTrusted);

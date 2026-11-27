@@ -293,9 +293,10 @@ async fn run()->Result<()>{
         let project_views=projects.as_ref().filter(|_|pygg_sync_agent::projects::sharing(&dir)).map(|p|p.views()).unwrap_or_default();
         let queues=if control.is_some(){runner.as_ref().map(|r|r.queues(now_ms())).unwrap_or_default()}else{vec![]};
         let trusted_phones:Vec<String>=e2ee.as_ref().filter(|e|e.required()).map(|e|e.trusted_ids()).unwrap_or_default();
+        let viewers:Option<Vec<String>>=e2ee.as_ref().filter(|e|e.required()).and_then(|e|e.trusted_viewers());
         let payload=Heartbeat{protocol:1,device_id:&device,name:&name,platform:local::platform(),providers:&providers,inventory:&inventory,sessions:&sessions,collector_enabled:enabled,quota:sample.as_ref(),quotas:&samples,approvals:&pending,away:approvals.report(),
             remote_control:runner.as_ref().map(|_|control.is_some()),workspaces:&workspaces,managed:&managed,command_results:&results,queues:&queues,projects:&project_views,
-            signed:e2ee.as_ref().is_some_and(|e|e.required()).then_some(true),trusted_phones:e2ee.as_ref().is_some_and(|e|e.required()).then_some(trusted_phones.as_slice())};
+            signed:e2ee.as_ref().is_some_and(|e|e.required()).then_some(true),trusted_phones:e2ee.as_ref().is_some_and(|e|e.required()).then_some(trusted_phones.as_slice()),viewers:viewers.as_deref()};
         // Signed commands required: the relay gets the skeleton and the sealed, signed box (docs/51 step 4).
         let body=match e2ee.as_ref().filter(|e|e.required()){
             Some(rt)=>sealer.seal(rt,&serde_json::to_value(&payload)?),

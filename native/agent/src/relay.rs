@@ -43,6 +43,10 @@ pub struct Heartbeat<'a>{
     /// Sent (possibly empty) whenever `signed` is: an empty list means "no phone is trusted".
     #[serde(skip_serializing_if="Option::is_none")]
     pub trusted_phones:Option<&'a [String]>,
+    /// docs/51 step 5: the relay logins of the trusted phones; only they see this PC. Sent only
+    /// when every trusted phone has one (phones paired before logins were recorded: no filter).
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub viewers:Option<&'a [String]>,
 }
 /// Relay -> PC channel carried by the heartbeat reply. Older relays send neither field.
 #[derive(Debug,Default,serde::Deserialize)]
