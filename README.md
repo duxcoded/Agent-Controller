@@ -65,7 +65,7 @@ AI agent ──hook──▶ PC agent (Rust) ──HTTPS──▶ relay (your se
 
 From [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases):
 
-- **Windows:** `Pygg Sync_0.1.0_x64-setup.exe`
+- **Windows:** `pygg-sync-0.1.0-x64-setup.exe`
 - **Android:** `pygg-sync-0.1.0.apk`
 - **Relay:** `ghcr.io/nambean/pygg-sync-relay:0.1.0` ([self-hosting guide](docs/self-hosting.md))
 
