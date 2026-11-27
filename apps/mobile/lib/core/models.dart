@@ -87,7 +87,7 @@ class RememberOption {
       final label=o['label'];
       if(label is! String||label.trim().isEmpty||label.length>160||label.contains(RegExp(r'[\x00-\x1f]')))return const [];
       if(out.any((x)=>x.scope==o['scope']))return const [];
-      out.add(RememberOption(o['scope'] as String,label));
+      out.add(RememberOption(o['scope'] as String,demoText(label)));
     }
     return out;
   }
@@ -125,7 +125,7 @@ class Approval {
       questions=parsed.cast<ApprovalQuestion>();
       if(questions.map((q)=>q.question).toSet().length!=questions.length)return null;
     }
-    return Approval(approvalId:id,sessionKey:key,tool:tool as String,summary:summary,
+    return Approval(approvalId:id,sessionKey:key,tool:tool as String,summary:demoText(summary),
       createdAt:DateTime.fromMillisecondsSinceEpoch(created).toLocal(),expiresAt:DateTime.fromMillisecondsSinceEpoch(expires).toLocal(),questions:questions,
       provider:v['provider'] is String&&RegExp(r'^[a-z0-9-]{1,32}$').hasMatch(v['provider'] as String)?v['provider'] as String:null,
       remember:questions!=null?const []:RememberOption.listFrom(v['remember']));
@@ -197,7 +197,7 @@ class ManagedSession {
     if(status is! String||!statuses.contains(status))return null;
     if(act!=null&&!ObservedSession.validActivity(act))return null;
     if(msg is! String||msg.length>3000||started==null||updated==null)return null;
-    return ManagedSession(managedId:id,workspaceId:ws,sessionKey:key as String?,status:status,activity:act as String?,lastMessage:msg,startedAt:started,updatedAt:updated);
+    return ManagedSession(managedId:id,workspaceId:ws,sessionKey:key as String?,status:status,activity:act as String?,lastMessage:demoText(msg),startedAt:started,updatedAt:updated);
   }
   /// A new prompt is accepted only between turns.
   bool get canContinue=>const {'idle','failed','interrupted'}.contains(status);
@@ -324,7 +324,7 @@ class QueueTask {
     final created=_ms(v['createdAt']),updated=_ms(v['updatedAt']);
     if(id is! String||!_uuidRe.hasMatch(id)||pos is! int||pos<0||!states.contains(state))return null;
     if(preview is! String||preview.length>200||created==null||updated==null)return null;
-    return QueueTask(taskId:id,position:pos,state:state as String,preview:preview,createdAt:created,updatedAt:updated);
+    return QueueTask(taskId:id,position:pos,state:state as String,preview:demoText(preview),createdAt:created,updatedAt:updated);
   }
   String get label=>const {'queued':'Queued','running':'Running','done':'Done','failed':'Failed','interrupted':'Stopped','cancelled':'Cancelled'}[state]!;
 }

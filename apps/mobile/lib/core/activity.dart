@@ -79,7 +79,16 @@ final activityProvider=FutureProvider.autoDispose<List<ActivityEntry>>((ref)asyn
     }
     final data=jsonDecode(utf8.decode(bytes.takeBytes()));
     if(data is! Map<String,dynamic>||data['mode']!='self-hosted'||data['events'] is! List||(data['events'] as List).length>100)throw StateError('Unexpected activity response');
-    final names={for(final d in ref.read(devicesProvider).valueOrNull??const <Device>[]) d.id:d.name};
-    return [for(final v in data['events'] as List) if(ActivityEntry.tryParse(v) case final e?) e.deviceName.isEmpty?e.withDeviceName(names[e.deviceId]??'PC'):e];
+    var devices=ref.read(devicesProvider).valueOrNull;
+    if(devices==null){try{devices=await ref.read(devicesProvider.future).timeout(const Duration(seconds:8));}catch(_){}}
+    final names={for(final d in devices??const <Device>[]) if(!d.withheld) d.id:d.name};
+    // The PC's own name (from its verified box for signed PCs) wins over what
+    // the relay knows, which for those PCs is only "PC" or nothing.
+    ActivityEntry named(ActivityEntry e){
+      final n=names[e.deviceId];
+      if(n!=null&&n.isNotEmpty)return e.withDeviceName(n);
+      return e.deviceName.isEmpty?e.withDeviceName('PC'):e;
+    }
+    return [for(final v in data['events'] as List) if(ActivityEntry.tryParse(v) case final e?) named(e)];
   })().timeout(const Duration(seconds:8),onTimeout:(){client.close();throw StateError('Activity timeout');});
 });

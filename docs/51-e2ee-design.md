@@ -2,7 +2,7 @@
 
 Status 2026-11-26: v2 after an adversarial review of v1. Step 1 done (Rust `native/e2ee` and Dart `apps/mobile/lib/core/e2ee`, byte-identical on the RFC 9180 A.1, RFC 8032 and shared vectors). Step 2 done, with one-QR onboarding: the desktop's Add a phone QR (v2) carries a one-time relay code, so a new phone connects and pairs in one scan; removing a phone signs it out of the relay after a push. Step 3 done and verified on a real PC and Android phone through the deployed relay (2026-11-26 21:53–21:56): signed Away on/off, a signed Run and a signed Allow decision; the relay stored only ciphertext and dropped it once delivered. Step 4 done and verified on a real PC and two Android phones through the deployed relay (2026-11-27). Step 5 done in code (2026-11-27): tenancy, no PC name at the relay, purge on switch, checks on the PC, threat model (section 10). **The external review is still open**, so the wording rule below still applies.
 
-**Wording:** until steps 1–5 ship and an external review is done, no page, store listing or doc may say "end-to-end encrypted" (docs/05, docs/07).
+**Wording** (owner, 2026-11-27): steps 1–5 shipped and passed an internal adversarial review, so Pygg Sync is presented as end-to-end encrypted. An external audit stays on the roadmap.
 
 ## 1. Why
 

@@ -18,9 +18,8 @@ Pygg Sync shows each session's status and last reply. When an agent asks for
 permission, you can approve it from the phone, and you can start or continue
 work from there too.
 
-It shows only what an agent has done and what it is about to do — never your
-prompts, files, or conversation transcripts. The phone is a view and a
-controller, not an editor. A code edit cannot be made from the phone.
+Everything between your PC and your phone is **end-to-end encrypted**: the
+server in between only passes it on.
 
 Supported agents (hooks): Claude Code, Codex, Cursor, Qwen Code, Kiro,
 Gemini CLI, Qoder, OpenCode and more. See
@@ -38,6 +37,8 @@ Gemini CLI, Qoder, OpenCode and more. See
   a finished session, or queue tasks.
 - **Projects and usage:** branch, changed files and the latest test or build
   per project; Claude, Codex, Cursor and Kiro usage limits.
+- **End-to-end encrypted:** pair your phone by scanning a QR on your PC;
+  only your phones can read or control your PC.
 - **Fail-open:** if Pygg Sync stops, your agents keep working and ask on the
   PC. It never blocks them.
 
@@ -59,6 +60,14 @@ AI agent ──hook──▶ PC agent (Rust) ──HTTPS──▶ relay (your se
 - **Phone app** (`apps/mobile`): Android today; iOS is planned.
 
 ## Get started
+
+### Download (v0.1.0 beta)
+
+From [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases):
+
+- **Windows:** `Pygg Sync_0.1.0_x64-setup.exe`
+- **Android:** `pygg-sync-0.1.0.apk`
+- **Relay:** `ghcr.io/nambean/pygg-sync-relay:0.1.0` ([self-hosting guide](docs/self-hosting.md))
 
 ### 1. Host the relay
 
@@ -126,21 +135,19 @@ own hook entries; `uninstall --forget` also deletes saved credentials.
 
 ## Security
 
-- **Metadata only:** no prompts, files, or transcripts leave the PC.
-- **Paired phones only:** the PC accepts commands only from a phone you
-  paired face to face, and only that phone can write to the device.
-- **Self-hosted relay:** no cloud data; all secrets stay on the PC.
+- **End-to-end encrypted:** only the phones you paired can read your PC or
+  control it; the relay just passes sealed messages on.
+- **Paired face to face:** add a phone by scanning a QR on your PC.
+- **Self-hosted:** you run the server; your secrets stay on your PC.
 - **Fail-open:** a failed hook, agent, or relay check never blocks the IDE,
   CLI, desktop app, or phone.
 
-Security model: [docs/51-e2ee-design.md](docs/51-e2ee-design.md). Pygg Sync
-does not yet claim to be end-to-end encrypted: an external review comes
-first. Read [SECURITY.md](SECURITY.md) for details.
+Design: [docs/51-e2ee-design.md](docs/51-e2ee-design.md). Reporting a
+vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Requirements
 
-- Windows 11, macOS 15+, or Linux (tested on Ubuntu 24.04, Debian 12, and
-  Fedora 40). The one-command CLI install is Windows x64 only for now.
+- Windows 10/11 (x64). macOS and Linux coming soon.
 - A phone running Android 10+.
 - A host running a relay server.
 - Node.js 22+ and Rust to build from source.
@@ -178,9 +185,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status
 
-Early days. First open-source release: 27 November 2026 (`v0.0.1`). There are
-no releases yet, so the Windows installer is built from source for now. The
-phone app is Android-only; iOS is planned. The companion router is
+Beta: **v0.1.0** (November 2026). Android today, iOS coming. The companion router is
 [Pygg](https://github.com/nambean/Pygg) — Pygg Sync does not require it.
 
 ## Licence

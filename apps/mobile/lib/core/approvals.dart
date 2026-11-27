@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'models.dart';
+import 'demo_names.dart';
 import 'e2ee/command_signer.dart';
 import 'e2ee/signed.dart' show approvalDigest;
 import 'e2ee/envelope.dart';
@@ -206,7 +207,7 @@ class RemoteApi extends ApprovalApi {
     final body=await _unsealed(deviceId,commandId,status,raw);
     if(status==404&&body['error']=='not_ready')return null;
     if(status==200&&body['file'] is String&&body['text'] is String){
-      return DiffResult(file:body['file'] as String,text:body['text'] as String,truncated:body['truncated']==true);
+      return DiffResult(file:demoText(body['file'] as String),text:demoText(body['text'] as String),truncated:body['truncated']==true);
     }
     if(status==410)throw const ApprovalFailure('This diff expired. Open the file again.');
     if(status==403)throw const ApprovalFailure('This diff was requested by another phone.');
@@ -324,7 +325,7 @@ class Transcript {
     for(final m in raw.take(60)){
       if(m is! Map||!const {'user','assistant','tool'}.contains(m['role'])||m['text'] is! String)continue;
       final at=m['at'];
-      out.add(TranscriptMessage(role:m['role'] as String,text:m['text'] as String,at:at is int?DateTime.fromMillisecondsSinceEpoch(at).toLocal():null));
+      out.add(TranscriptMessage(role:m['role'] as String,text:demoText(m['text'] as String),at:at is int?DateTime.fromMillisecondsSinceEpoch(at).toLocal():null));
     }
     return Transcript(messages:out,truncated:v['truncated']==true);
   }

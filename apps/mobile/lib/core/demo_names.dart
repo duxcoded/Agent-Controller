@@ -36,3 +36,15 @@ String demoPc(String real)=>demoNames?_pick('pc',real,_pcs):real;
 String demoProject(String real)=>demoNames?_pick('project',real,_projects):real;
 String? demoBranch(String? real)=>!demoNames||real==null||real=='main'||real=='master'?real:'feature/${_pick('project',real,_projects)}';
 String? demoReply(String? real)=>!demoNames||real==null?real:_replies[_hash(real)%_replies.length];
+
+/// Free text shown in screenshot mode (chat, approval summaries and labels,
+/// queue prompts, run replies, diffs): user folders become `~`, and every PC
+/// and project name already swapped elsewhere is swapped here too.
+String demoText(String real){
+  if(!demoNames)return real;
+  var t=real.replaceAll(RegExp(r'[A-Za-z]:[\/]Users[\/][^\/\s]+'),'~').replaceAll(RegExp(r'/(?:home|Users)/[^/\s]+'),'~');
+  final swaps=[for(final e in _seen.entries) if(e.key.startsWith('project:')||e.key.startsWith('pc:')) (e.key.substring(e.key.indexOf(':')+1),e.value)]
+    ..sort((a,b)=>b.$1.length.compareTo(a.$1.length));
+  for(final (from,to) in swaps){if(from.length>=3)t=t.replaceAll(from,to);}
+  return t;
+}

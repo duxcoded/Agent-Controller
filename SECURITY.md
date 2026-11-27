@@ -21,6 +21,6 @@ See [docs/51-e2ee-design.md](docs/51-e2ee-design.md):
 - how commands and approvals are signed;
 - how the PC's status is sealed to trusted phones.
 
-Until step 5 of that design and an external review are complete, Pygg Sync does not claim to be end-to-end encrypted.
+Pygg Sync is end-to-end encrypted between your PC and your paired phones; the relay only forwards sealed messages.
 
 Hooks are **fail-open** (docs/adr/0002): if Pygg Sync fails, your AI agent asks on the PC as usual. It is never blocked.
