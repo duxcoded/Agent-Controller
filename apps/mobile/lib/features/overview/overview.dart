@@ -15,6 +15,7 @@ import '../sessions/session_card.dart';
 import '../sessions/observed_session_card.dart';
 import '../sessions/observed_sessions.dart';
 import '../devices/secure_pairing.dart' show FaceToFacePrompts;
+import '../../core/session.dart' show signedOutNoticeProvider;
 import '../settings/scan_any.dart';
 
 /// Fleet dashboard: overview, bento of real counts, agents (attention first),
@@ -51,7 +52,7 @@ class OverviewPage extends ConsumerWidget {
       children:[
         const SizedBox(height:Gap.lg),
         if(connected) FaceToFacePrompts(devices:devices),
-        if(config==null) ...[const SignedOutNotice(),const _PairHero()]
+        if(config==null) ref.watch(signedOutNoticeProvider)!=null?const SignedOutNotice(scan:true):const _PairHero()
         else if(approvals.isNotEmpty)...[
           for(final (d,a) in approvals) ApprovalCard(key:ValueKey(a.approvalId),device:d,approval:a,showSession:true),
         ],

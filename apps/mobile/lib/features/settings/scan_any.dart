@@ -53,9 +53,11 @@ Future<void> scanAnyQr(BuildContext context, WidgetRef ref) async {
 }
 
 /// Why this phone was signed out (the PC removed it, or the relay revoked
-/// its login), until the user dismisses it.
+/// its login), until the user dismisses it. On Home ([scan]) it also carries
+/// the way back in, so the action sits on the first screen above the bar.
 class SignedOutNotice extends ConsumerWidget {
-  const SignedOutNotice({super.key});
+  const SignedOutNotice({super.key, this.scan = false});
+  final bool scan;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notice = ref.watch(signedOutNoticeProvider);
@@ -69,6 +71,11 @@ class SignedOutNotice extends ConsumerWidget {
         Text('Signed out', style: t.titleMedium),
         const SizedBox(height: Gap.xs),
         Text(notice, style: t.bodyMedium?.copyWith(color: c.onSurfaceVariant)),
+        if (scan) ...[
+          const SizedBox(height: Gap.md),
+          FilledButton.icon(onPressed: () => scanAnyQr(context, ref), icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan the QR')),
+          TextButton(onPressed: () => context.push('/settings'), child: const Text('Enter a relay code instead')),
+        ],
       ])),
       IconButton(tooltip: 'Dismiss', onPressed: () => ref.read(sessionProvider).dismissNotice(), icon: const Icon(Icons.close_rounded)),
     ]));

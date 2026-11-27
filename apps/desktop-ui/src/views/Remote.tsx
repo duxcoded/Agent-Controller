@@ -3,7 +3,7 @@ import { Folder, FolderPlus } from 'lucide-react';
 import { api, type RemoteControl } from '../api';
 import { Note, Spinner, Switch } from '../ui';
 
-/** Remote control: let the paired phone run Claude Code on this PC, only in the folders listed here. */
+/** Remote control: let the paired phone run Claude Code or Codex on this PC, only in the folders listed here. */
 export function Remote({ onChanged }: { onChanged: () => Promise<void> }) {
   const [rc, setRc] = useState<RemoteControl | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function Remote({ onChanged }: { onChanged: () => Promise<void> }) {
       {head}
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 15.5, fontWeight: 700 }}>Let my phone start Claude Code on this PC</div>
+          <div style={{ fontSize: 15.5, fontWeight: 700 }}>Let my phone start Claude Code or Codex on this PC</div>
           <p className="meta" style={{ marginTop: 4 }}>Start tasks, send follow-ups and stop them, only in the folders below. Permission prompts still need your approval on the phone.</p>
         </div>
         <Switch large checked={on} disabled={!!busy} label="Remote control" onChange={v => void run('toggle', () => api.controlSetEnabled(v))} />
@@ -30,8 +30,7 @@ export function Remote({ onChanged }: { onChanged: () => Promise<void> }) {
 
       {error && <Note tone="error">{error}</Note>}
       {!rc.claudeFound && <Note tone="warn">Claude Code CLI was not found on this PC (PATH or ~/.local/bin). Tasks from the phone will fail until it is installed.</Note>}
-      <Note tone={on ? 'warn' : 'plain'}>{on ? '' : 'When on: '}Anyone holding your paired phone can run Claude Code here with your Windows account and your Claude permission rules.
-        Prompts and Claude's last reply pass through your server without end-to-end encryption.</Note>
+      <Note tone={on ? 'warn' : 'plain'}>{on ? '' : 'When on: '}Anyone holding your paired phone can run Claude Code or Codex here with your Windows account and the agent's own permission rules.</Note>
 
       <div className="section" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <h2>Folders</h2><small>{rc.workspaces.length} of 20</small>

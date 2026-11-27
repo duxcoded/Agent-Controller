@@ -46,8 +46,8 @@ void main() {
     expect(pcTrustsPhone(pc(signed: false, trusted: [someone]), me), isTrue);
   });
 
-  Future<void> pumpPrompts(WidgetTester tester, Device d, {bool pinned = true}) async {
-    if (pinned) await tester.runAsync(() => const PinnedPcStore().pin(id, PublicKeys(hexBytes('33' * 32), hexBytes('44' * 32))));
+  Future<void> pumpPrompts(WidgetTester tester, Device d, {bool pinned = true, DateTime? pinnedAt}) async {
+    if (pinned) await tester.runAsync(() => const PinnedPcStore().pin(id, PublicKeys(hexBytes('33' * 32), hexBytes('44' * 32)), now: pinnedAt ?? DateTime.now().subtract(const Duration(days: 1))));
     await tester.pumpWidget(ProviderScope(overrides: [phoneShortIdProvider.overrideWith((_) async => me)],
         child: MaterialApp(home: Scaffold(body: FaceToFacePrompts(devices: [d])))));
     for (var i = 0; i < 3; i++) {
@@ -59,7 +59,21 @@ void main() {
   testWidgets('pinned, but the PC removed this phone: Home asks to pair again', (tester) async {
     await pumpPrompts(tester, pc(trusted: [someone]));
     expect(find.text('Pair with Workstation face to face'), findsOneWidget);
-    expect(find.textContaining('This PC no longer trusts this phone'), findsOneWidget);
+    expect(find.textContaining('This PC does not trust this phone'), findsOneWidget);
+    expect(find.text('Scan the QR'), findsOneWidget);
+  });
+
+  testWidgets('a request sent minutes ago that the PC has not accepted: Home says it waits', (tester) async {
+    await pumpPrompts(tester, pc(trusted: [someone]), pinnedAt: DateTime.now());
+    expect(find.text('Waiting for Workstation'), findsOneWidget);
+    expect(find.textContaining('It matches, add'), findsOneWidget);
+    expect(find.text('Scan a new QR'), findsOneWidget);
+  });
+
+  testWidgets("pinned but unverifiable: Home says Can't verify and offers the scan", (tester) async {
+    await pumpPrompts(tester, Device(id: id, name: 'Workstation', online: true, platform: 'win32', providers: const {}, signed: true, privacy: 'unverified'));
+    expect(find.text("Can't verify Workstation"), findsOneWidget);
+    expect(find.text('Scan the QR'), findsOneWidget);
   });
 
   testWidgets('not pinned yet: the card shows (as before)', (tester) async {

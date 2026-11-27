@@ -23,7 +23,7 @@ class RemoteControlSection extends ConsumerWidget {
       return Panel(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Icon(Icons.power_settings_new_rounded,size:20,color:c.onSurfaceVariant),
         const SizedBox(width:Gap.md),
-        Expanded(child:Text('Turn on Remote control in Pygg Sync on ${device.name} to start Claude Code from this phone. It stays off until you enable it there.',
+        Expanded(child:Text('Turn on Remote control in Pygg Sync on ${device.name} to start Claude Code or Codex from this phone. It stays off until you enable it there.',
           style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant))),
       ]));
     }

@@ -23,7 +23,7 @@ class _PushSettingsState extends ConsumerState<PushSettings>{
       if(enabled){await service.enable(c);}else{await service.disable(c);}
       if(mounted)setState(()=>message=enabled?'Registered. Delivery still depends on your relay and device settings.':'Notification registration removed.');
     }on PushFailure catch(e){if(mounted)setState(()=>message=e.message);}
-    catch(_){if(mounted)setState(()=>message='Could not update notifications. Check platform setup and relay.');}
+    catch(e){if(mounted)setState(()=>message=noPlayServices(e)?'This phone has no Google Play services, so push alerts cannot work here.':'Could not update notifications. Check platform setup and relay.');}
     finally{if(mounted){ref.invalidate(pushInfoProvider);setState(()=>busy=false);}}
   }
   @override

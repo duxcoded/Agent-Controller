@@ -108,7 +108,7 @@ export function Home({ status, error, sessions, sessionsError, control, updatedA
           <div className={stepClass(4, remoteOn)}>
             <span className="num">{remoteOn ? <Check size={15} aria-hidden /> : 4}</span>
             <div className="body"><div className="title">Remote control<span className="tag">Optional</span></div>
-              <div className="sub">{remoteOn ? `On · ${plural(control!.workspaces.length, 'folder', 'folders')}` : 'Let your phone start Claude Code in folders you choose.'}</div></div>
+              <div className="sub">{remoteOn ? `On · ${plural(control!.workspaces.length, 'folder', 'folders')}` : 'Let your phone start Claude Code or Codex in folders you choose.'}</div></div>
             {!remoteOn && <button className="button small" onClick={() => go('remote')}>Choose folders</button>}
           </div>
         </div>

@@ -60,6 +60,12 @@ class NotificationsPage extends ConsumerStatefulWidget {
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   bool attentionOnly=false;
   @override
+  void initState(){
+    super.initState();
+    // The feed may be cached from earlier: fetch it again whenever the screen opens.
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)ref.invalidate(activityProvider);});
+  }
+  @override
   Widget build(BuildContext context) {
     final preview=ref.watch(previewProvider);
     final config=ref.watch(configProvider);
@@ -83,11 +89,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             if(all.isNotEmpty) SizedBox(height:48,child:ListView(scrollDirection:Axis.horizontal,clipBehavior:Clip.none,children:[
               Padding(padding:const EdgeInsets.only(right:Gap.sm),child:FilterChip(showCheckmark:false,selected:!attentionOnly,label:Text('All · ${all.length}'),
                 onSelected:(_){HapticFeedback.selectionClick();setState(()=>attentionOnly=false);})),
-              FilterChip(showCheckmark:false,selected:attentionOnly,label:Text('Needs you · $attention'),
+              FilterChip(showCheckmark:false,selected:attentionOnly,label:Text('Alerts · $attention'),
                 onSelected:(_){HapticFeedback.selectionClick();setState(()=>attentionOnly=true);}),
             ])),
             if(all.isEmpty) const EmptyPanel(icon:Icons.history_rounded,title:'No activity recorded',message:'State changes your agents report will appear here.'),
-            if(all.isNotEmpty&&shown.isEmpty) const EmptyPanel(icon:Icons.done_all_rounded,title:'Nothing needs you',message:'No waiting, failed or rate-limited reports in this feed.'),
+            if(all.isNotEmpty&&shown.isEmpty) const EmptyPanel(icon:Icons.done_all_rounded,title:'No alerts',message:'No waiting, failed or rate-limited reports in this feed.'),
             ..._grouped(context,shown),
             if(all.isNotEmpty) Padding(padding:const EdgeInsets.only(top:Gap.sm,bottom:Gap.xl),child:Text('Latest reports from the relay, not a complete log.',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant))),
           ],

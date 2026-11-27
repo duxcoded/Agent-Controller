@@ -55,11 +55,12 @@ class ActivityEntry {
     'session_continued'=>'Session continued from phone',
     'check_finished'=>'${check=='build'?'Build':'Tests'} ${ok==false?'failed':'passed'}${tool==null?'':' ($tool)'}',
     'command_sent'=>'${_commandLabel(type)} sent from phone',
-    'command_finished'=>ok==false?'${_commandLabel(type)} failed${error==null?'':': $error'}':'${_commandLabel(type)} run on PC',
+    'command_finished'=>ok==false?'${_commandLabel(type)} failed${error==null?'':': $error'}':switch(type){'continue'=>'Continued on PC','decide'=>'Approval answer applied on PC','away'=>'Away switched on PC',_=>'${_commandLabel(type)} run on PC'},
     _=>'Activity reported',
   };
 }
-String _commandLabel(String? type)=>const {'start':'Task','prompt':'Follow-up','stop':'Stop'}[type]??'Command';
+String _commandLabel(String? type)=>const {'start':'Task','prompt':'Follow-up','stop':'Stop','decide':'Approval answer','away':'Away switch',
+  'continue':'Continue','enqueue':'Queued task','cancel':'Queue cancel','move':'Queue reorder','pause':'Queue pause','resume':'Queue resume'}[type]??'Command';
 
 final activityProvider=FutureProvider.autoDispose<List<ActivityEntry>>((ref)async{
   final config=ref.watch(configProvider);
@@ -89,6 +90,8 @@ final activityProvider=FutureProvider.autoDispose<List<ActivityEntry>>((ref)asyn
       if(n!=null&&n.isNotEmpty)return e.withDeviceName(n);
       return e.deviceName.isEmpty?e.withDeviceName('PC'):e;
     }
-    return [for(final v in data['events'] as List) if(ActivityEntry.tryParse(v) case final e?) named(e)];
+    // Chat and diff fetches are internal commands, not something the user did.
+    bool internal(ActivityEntry e)=>(e.kind=='command_sent'||e.kind=='command_finished')&&(e.type=='transcript'||e.type=='diff');
+    return [for(final v in data['events'] as List) if(ActivityEntry.tryParse(v) case final e?) if(!internal(e)) named(e)];
   })().timeout(const Duration(seconds:8),onTimeout:(){client.close();throw StateError('Activity timeout');});
 });

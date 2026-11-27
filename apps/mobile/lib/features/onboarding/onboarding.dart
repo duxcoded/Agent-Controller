@@ -21,7 +21,7 @@ class OnboardingPage extends ConsumerWidget {
         if(paired)...[const StatusPill('This phone is paired',active:true),const SizedBox(height:Gap.md)],
         Text('Watch your AI agents from this phone',style:t.headlineSmall),
         const SizedBox(height:Gap.sm),
-        Text('See which agents are working, which are waiting on you, and which PCs are online. With Away on for a PC, you can also allow or deny Claude Code permission prompts here, and with Remote control on you can start Claude Code in folders that PC allows.',
+        Text('See which agents are working, which are waiting on you, and which PCs are online. With Away on for a PC, you can also allow or deny agent permission prompts here, and with Remote control on you can start Claude Code or Codex in folders that PC allows.',
           style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
         const SizedBox(height:Gap.lg),
       ])),
@@ -29,19 +29,15 @@ class OnboardingPage extends ConsumerWidget {
       const SectionLabel('Set up'),
       EnterStagger(index:2,child:Panel(child:Column(children:[
         const _Step(n:1,title:'Run Pygg Sync on your PC',body:'Start the desktop app and connect your AI coding tools. It reports agent status to a relay you choose.'),
-        _Step(n:2,title:'Create a pairing code on your relay',body:'Your HTTPS relay issues a one-time QR or code. It works once and expires after five minutes.',
-          extra:Padding(padding:const EdgeInsets.only(top:Gap.sm),child:Wrap(spacing:Gap.sm,runSpacing:Gap.sm,children:[
-            StatusPill('Self-hosted relay',active:true),
-            StatusPill('Pygg Sync Cloud · planned',active:false,color:c.onSurfaceVariant),
-          ]))),
-        const _Step(n:3,title:'Pair this phone',body:'In Settings, scan the QR or type the relay address and code. You can revoke this phone from the relay at any time.',last:true),
+        const _Step(n:2,title:'Show the QR on your PC',body:'In Pygg Sync on the PC, open Phone and click Add a phone. The QR works once and expires after five minutes.'),
+        const _Step(n:3,title:'Scan it with this phone',body:'Use Scan the QR on Home or in Settings. This phone connects to your relay and pairs with the PC in one go; you can remove it on the PC at any time.',last:true),
       ]))),
       const SectionLabel('What reaches this phone'),
       EnterStagger(index:3,child:Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         _Shared(ok:true,text:'Agent state, project folder name and the tool in use'),
         _Shared(ok:true,text:'PC name, online status and detected tools'),
         _Shared(ok:true,text:'While Away is on: the tool and a shortened command or file path for each permission request, secrets masked'),
-        _Shared(ok:true,text:'With Remote control on: prompts you send from here and Claude\'s last reply for those tasks (secrets masked)'),
+        _Shared(ok:true,text:'With Remote control on: prompts you send from here and the agent\'s last reply for those tasks (secrets masked)'),
         _Shared(ok:false,text:'Prompts, conversation or source code'),
         _Shared(ok:false,text:'AI provider passwords or API keys',last:true),
       ]))),
@@ -104,10 +100,9 @@ class _FlowDiagram extends StatelessWidget {
 
 /// One numbered step on a vertical rail.
 class _Step extends StatelessWidget {
-  const _Step({required this.n,required this.title,required this.body,this.extra,this.last=false});
+  const _Step({required this.n,required this.title,required this.body,this.last=false});
   final int n;
   final String title,body;
-  final Widget? extra;
   final bool last;
   @override
   Widget build(BuildContext context){
@@ -125,7 +120,6 @@ class _Step extends StatelessWidget {
         Text(title,style:t.titleSmall),
         const SizedBox(height:Gap.xs),
         Text(body,style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
-        if(extra!=null) extra!,
       ]))),
     ]));
   }

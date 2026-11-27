@@ -101,7 +101,9 @@ class PushService{
     final m=await _messaging();
     final permission=await m.requestPermission(alert:true,badge:false,sound:true);
     if(permission.authorizationStatus!=AuthorizationStatus.authorized&&permission.authorizationStatus!=AuthorizationStatus.provisional)throw const PushFailure('Notification permission was not granted.');
-    final token=await m.getToken();
+    final String? token;
+    try{token=await m.getToken();}
+    catch(e){throw PushFailure(noPlayServices(e)?'This phone has no Google Play services, so push alerts cannot work here.':'Could not get a notification token from this phone. Try again later.');}
     if(token==null||token.isEmpty)throw const PushFailure('Notification registration is not ready. Try again.');
     if(!_current(c))throw const PushFailure('Connection changed.');
     final registered=await api.request(c,'PUT',token:token);
@@ -161,3 +163,10 @@ final pushInfoProvider=FutureProvider.autoDispose<PushInfo>((ref)async{
   if(c==null||!remote(c))return const PushInfo();
   return ref.watch(pushServiceProvider).info(c);
 });
+
+/// Firebase Messaging fails this way on Android without Google Play services
+/// (emulator images, de-Googled phones).
+bool noPlayServices(Object e){
+  final t=e.toString();
+  return t.contains('SERVICE_NOT_AVAILABLE')||t.contains('MISSING_INSTANCEID_SERVICE')||t.contains('AUTHENTICATION_FAILED')||t.toLowerCase().contains('google play');
+}

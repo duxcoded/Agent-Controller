@@ -70,7 +70,7 @@ class _RemoteTasks extends ConsumerWidget {
     final config=ref.watch(configProvider);
     final result=ref.watch(devicesProvider);
     if(config==null){
-      return EmptyPanel(icon:Icons.link_off_rounded,title:'This phone is not paired',message:'Pair with your relay to run Claude Code on your PC from here.',
+      return EmptyPanel(icon:Icons.link_off_rounded,title:'This phone is not paired',message:'Pair with your relay to run Claude Code or Codex on your PC from here.',
         action:FilledButton(onPressed:()=>context.push('/settings'),child:const Text('Pair this phone')));
     }
     if(result.isLoading&&!result.hasValue)return const Center(child:Padding(padding:EdgeInsets.all(Gap.xl),child:CircularProgressIndicator()));

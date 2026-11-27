@@ -48,10 +48,10 @@ void main(){
     ]);
     expect(find.text('Today'),findsOneWidget);
     expect(find.text('Yesterday'),findsOneWidget);
-    expect(find.text('Needs you · 2'),findsOneWidget);
+    expect(find.text('Alerts · 2'),findsOneWidget);
     expect(find.text('Started working'),findsOneWidget);
     expect(find.text('Off'),findsOneWidget);
-    await tester.tap(find.text('Needs you · 2'));
+    await tester.tap(find.text('Alerts · 2'));
     await tester.pump(const Duration(milliseconds:600));
     expect(find.text('Started working'),findsNothing);
     expect(find.text('Waiting for your reply'),findsOneWidget);

@@ -198,7 +198,7 @@ class _Composer extends StatelessWidget {
       child:session?.canContinue==true
         ?Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
             Expanded(child:TextField(controller:controller,enabled:enabled,minLines:1,maxLines:5,maxLength:4000,textCapitalization:TextCapitalization.sentences,
-              decoration:InputDecoration(hintText:'Reply to Claude on $name',counterText:'',isDense:true))),
+              decoration:InputDecoration(hintText:'Reply to ${session?.providerLabel??'Claude Code'} on $name',counterText:'',isDense:true))),
             const SizedBox(width:Gap.xs),
             IconButton.filled(tooltip:'Send',onPressed:enabled&&controller.text.trim().isNotEmpty?onSend:null,
               icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded)),

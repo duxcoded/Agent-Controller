@@ -92,7 +92,7 @@ function Sharing() {
     {error && <Note tone="error">{error}</Note>}
     <div className="list">
       {conv !== null && <div className="row"><span className="icon"><MessageSquare size={16} aria-hidden /></span>
-        <div className="body"><div className="title">Conversations</div><div className="sub">Start of Claude's last reply on each session; the chat (last 30 messages, secrets hidden) only when you open a session on your phone.</div></div>
+        <div className="body"><div className="title">Conversations</div><div className="sub">Start of the agent's last reply on each session; the chat (last 30 messages, secrets hidden) only when you open a session on your phone.</div></div>
         <Switch label="Share conversations" checked={conv} disabled={!!busy} onChange={v => void run('conv', async () => setConv((await api.setConversationsShare(v)).enabled))} /></div>}
       {projects !== null && <div className="row"><span className="icon"><GitBranch size={16} aria-hidden /></span>
         <div className="body"><div className="title">Project status</div><div className="sub">Branch, changed files and the latest test or build per project. Code is sent only when you open a file's diff on your phone.</div></div>
@@ -154,6 +154,13 @@ function TrustedPhones() {
   const load = async () => { try { setSt(await api.e2eeStatus()); } catch (e) { setError((e as Error).message); } };
   useEffect(() => { void load(); }, []);
   useEffect(() => {
+    if (qr) return; // the QR effect below polls faster while a code is on screen
+    const timer = setInterval(async () => {
+      try { const r = await api.e2eePoll(); setSt(r.status); if (r.refused.length) setError(r.refused[r.refused.length - 1]); else if (r.waiting > 0) setError(null); } catch { /* offline: try again */ }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [qr]);
+  useEffect(() => {
     if (!qr) { setSvg(''); return; }
     void QRCode.toString(qr, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg);
     // Check the relay mailbox while the QR is on screen (it expires after 5 minutes).
@@ -165,12 +172,12 @@ function TrustedPhones() {
         else setQr(null);
         return;
       }
-      try { const r = await api.e2eePoll(); setSt(r.status); if (r.refused.length) setError(r.refused[r.refused.length - 1]); if (r.waiting > 0) setQr(null); } catch (e) { setError((e as Error).message); }
+      try { const r = await api.e2eePoll(); setSt(r.status); if (r.refused.length) setError(r.refused[r.refused.length - 1]); else if (r.waiting > 0) setError(null); if (r.waiting > 0) setQr(null); } catch (e) { setError((e as Error).message); }
     }, 2000);
     return () => clearInterval(timer);
   }, [qr]);
-  const act = async (f: () => Promise<E2eeStatus>) => { setBusy(true); setError(null); try { setSt(await f()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
-  const showQr = async () => { setError(null); setRefreshes(0); try { const o = await api.e2eeOffer(); setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); } catch (e) { setError((e as Error).message); } };
+  const act = async (f: () => Promise<E2eeStatus>) => { setBusy(true); setError(null); setInfo(null); try { setSt(await f()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
+  const showQr = async () => { setError(null); setInfo(null); setRefreshes(0); try { const o = await api.e2eeOffer(); setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); } catch (e) { setError((e as Error).message); } };
   const left = Math.max(0, Math.round((expiresAt - nowMs) / 1000));
 
   return (
@@ -178,7 +185,7 @@ function TrustedPhones() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <ShieldCheck size={18} aria-hidden />
         <div style={{ flex: 1 }}><div style={{ fontWeight: 700 }}>Trusted phones</div>
-          <div className="meta">Pair face to face: only these phones will be able to approve or start work on this PC. Encryption is being rolled out.</div></div>
+          <div className="meta">Pair face to face: only these phones will be able to approve or start work on this PC.</div></div>
         {!qr && <button className="button small primary" disabled={busy || st?.tampered} onClick={showQr}><QrCode size={14} aria-hidden />Add a phone</button>}
       </div>
       {error && <Note tone="error">{error}</Note>}

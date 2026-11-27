@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -195,22 +196,31 @@ class FaceToFacePrompts extends ConsumerWidget {
     final pins = ref.watch(pinnedPcsProvider).valueOrNull;
     if (pins == null) return const SizedBox.shrink();
     final me = ref.watch(phoneShortIdProvider).valueOrNull;
-    // Not pinned, or pinned but the PC's own list no longer has this phone.
-    bool removed(Device d) => pins.containsKey(d.id) && !pcTrustsPhone(d, me);
-    final waiting = [for (final d in devices) if (d.signed && (!pins.containsKey(d.id) || removed(d))) d];
+    // Not pinned, pinned but not (or no longer) trusted by the PC, or its
+    // data could not be verified: each gets one clear way forward.
+    bool notTrusted(Device d) => pins.containsKey(d.id) && (d.privacy == 'not_trusted' || !pcTrustsPhone(d, me));
+    bool unverified(Device d) => pins.containsKey(d.id) && d.privacy == 'unverified';
+    // A request sent in the last 10 minutes that the PC has not accepted yet.
+    bool justSent(Device d) => notTrusted(d) && DateTime.now().difference(pins[d.id]!.pinnedAt) < const Duration(minutes: 10);
+    final waiting = [for (final d in devices) if (d.signed && (!pins.containsKey(d.id) || notTrusted(d) || unverified(d))) d];
     final c = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
     return Column(children: [
       for (final d in waiting)
-        Panel(accent: c.tertiary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Pair with ${d.name} face to face', style: t.titleMedium),
+        Panel(accent: unverified(d) ? c.error : c.tertiary, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(unverified(d) ? "Can't verify ${d.name}" : justSent(d) ? 'Waiting for ${d.name}' : 'Pair with ${d.name} face to face', style: t.titleMedium),
           const SizedBox(height: Gap.xs),
-          Text(removed(d)
-              ? 'This PC no longer trusts this phone, so it ignores approvals and commands from it. In Pygg Sync on the PC, open Phone and click Add a phone, then scan the QR here.'
-              : '${d.name} now only accepts approvals and commands from phones it trusts. In Pygg Sync on the PC, open Phone and click Add a phone, then scan the QR here.',
+          Text(unverified(d)
+              ? "What the relay passed on is not signed by ${d.name}'s key, so nothing from it is shown. If Pygg Sync was reinstalled on the PC or this phone was added again, scan the QR again: in Pygg Sync on the PC, open Phone and click Add a phone."
+              : justSent(d)
+                  ? 'This phone asked ${d.name} to trust it. On the PC, click "It matches, add" if it shows the number this phone showed. If the request expired, scan a new QR.'
+                  : notTrusted(d)
+                      ? 'This PC does not trust this phone, so it ignores approvals and commands from it. In Pygg Sync on the PC, open Phone and click Add a phone, then scan the QR here.'
+                      : '${d.name} only accepts approvals and commands from phones it trusts. In Pygg Sync on the PC, open Phone and click Add a phone, then scan the QR here.',
               style: t.bodyMedium?.copyWith(color: c.onSurfaceVariant)),
           const SizedBox(height: Gap.md),
-          FilledButton.icon(onPressed: () => startFaceToFace(context, d.id, d.name), icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Pair face to face')),
+          FilledButton.icon(onPressed: () => startFaceToFace(context, d.id, d.name), icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: Text(justSent(d) ? 'Scan a new QR' : 'Scan the QR')),
         ])),
     ]);
   }
@@ -234,6 +244,9 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
   late PairOffer? offer = widget.initialOffer;
   final name = TextEditingController(text: 'Android phone');
   final controller = MobileScannerController(formats: [BarcodeFormat.qrCode]);
+  /// While waiting for the PC: ask the relay often, so the page notices as
+  /// soon as the PC's heartbeat is sealed for this phone (the PC trusts it).
+  Timer? _watch, _close;
   String? scanError, sendError, pcPrint, phonePrint;
   PinCheck? pinCheck;
   bool acceptChange = false;
@@ -252,6 +265,8 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
 
   @override
   void dispose() {
+    _watch?.cancel();
+    _close?.cancel();
     offer?.secret.fillRange(0, offer!.secret.length, 0);
     controller.dispose();
     name.dispose();
@@ -314,6 +329,7 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
       ref.invalidate(pinnedPcsProvider);
       HapticFeedback.mediumImpact();
       if (mounted) setState(() => step = _Step.sent);
+      _watch = Timer.periodic(const Duration(seconds: 2), (_) => ref.invalidate(devicesProvider));
     } on ApprovalFailure catch (e) {
       if (mounted) setState(() {
         step = _Step.review;
@@ -331,6 +347,17 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
+    Device? device;
+    for (final d in ref.watch(devicesProvider).valueOrNull ?? const <Device>[]) {
+      if (d.id == widget.deviceId) device = d;
+    }
+    final trusted = step == _Step.sent && device?.privacy == 'verified';
+    if (trusted && _watch != null) {
+      _watch?.cancel();
+      _watch = null;
+      HapticFeedback.mediumImpact();
+      _close = Timer(const Duration(seconds: 3), () { if (mounted) Navigator.of(context).maybePop(); });
+    }
     if (step == _Step.scan) {
       return Scaffold(
         appBar: AppBar(title: const Text('Pair face to face')),
@@ -347,11 +374,19 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
     final validName = validPhoneName(name.text) != null;
     final changed = pinCheck == PinCheck.changed;
     return Scaffold(
-      appBar: AppBar(title: Text(step == _Step.sent ? 'Waiting for the PC' : 'Pair face to face')),
+      appBar: AppBar(title: Text(step == _Step.sent ? (trusted ? 'Paired' : 'Waiting for the PC') : 'Pair face to face')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(Gap.lg), children: [
         if (o == null || pcPrint == null) const Center(child: Padding(padding: EdgeInsets.all(Gap.xl), child: CircularProgressIndicator()))
-        else if (step == _Step.sent) ...[
+        else if (step == _Step.sent && trusted) ...[
           const Center(child: SyncMascot(MascotPose.success, size: 120)),
+          const SizedBox(height: Gap.md),
+          Text('Paired with ${widget.deviceName}', style: t.headlineSmall),
+          const SizedBox(height: Gap.sm),
+          Text('${widget.deviceName} trusts this phone now. What it sends is signed by its key, and approvals from here are signed by this phone.', style: t.bodyMedium),
+          const SizedBox(height: Gap.xl),
+          FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+        ] else if (step == _Step.sent) ...[
+          const Center(child: SyncMascot(MascotPose.waiting, size: 120)),
           const SizedBox(height: Gap.md),
           Text('Check that your PC shows this number:', style: t.headlineSmall),
           const SizedBox(height: Gap.sm),

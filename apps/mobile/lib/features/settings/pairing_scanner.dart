@@ -38,7 +38,7 @@ class _PairingScannerPageState extends State<PairingScannerPage>{
     body:SafeArea(child:Column(children:[
       const Padding(padding:EdgeInsets.all(16),child:Text('Scan the QR that Pygg Sync shows on your PC (Phone › Add a phone). A relay QR from whoever runs your relay works too.')),
       Expanded(child:QrCamera(controller:controller,onDetect:detected)),
-      Padding(padding:const EdgeInsets.all(16),child:Text(invalid?'This is not a supported Pygg Sync pairing QR. Try another code.':'Keep the QR private. It lets this phone view your agents, answer forwarded approvals and, where a PC allows it, run Claude Code. It expires after five minutes.')),
+      Padding(padding:const EdgeInsets.all(16),child:Text(invalid?'This is not a supported Pygg Sync pairing QR. Try another code.':'Keep the QR private. It lets this phone view your agents, answer forwarded approvals and, where a PC allows it, start Claude Code or Codex. It expires after five minutes.')),
       TextButton(onPressed:()=>Navigator.of(context).pop(manualEntry),child:const Text('Enter code manually instead')),
     ])),
   );

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
+import '../../core/version.dart';
 import '../../core/state.dart';
 import '../../core/connection.dart';
 import '../../core/pairing_qr.dart';
@@ -146,6 +147,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ])),
       if(config!=null)...[
         _ConnectionCard(origin:config.url,saved:ref.watch(rememberedProvider),loading:result.isLoading&&!result.hasValue&&!result.hasError,failed:result.hasError,busy:busy,onDisconnect:disconnect),
+        // Pairing with a PC: the desktop's Phone › Add a phone says "Settings › Scan pairing QR".
+        if(mobile) Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('Pair with a PC',style:t.titleSmall?.copyWith(fontWeight:FontWeight.w700)),
+          const SizedBox(height:Gap.xs),
+          Text('In Pygg Sync on the PC, open Phone and click Add a phone, then scan the QR it shows.',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant)),
+          const SizedBox(height:Gap.md),
+          FilledButton.tonalIcon(onPressed:busy?null:scan,icon:const Icon(Icons.qr_code_scanner),label:const Text('Scan pairing QR')),
+        ])),
         Panel(padding:EdgeInsets.zero,child:Theme(data:Theme.of(context).copyWith(dividerColor:Colors.transparent),child:ExpansionTile(
           tilePadding:const EdgeInsets.symmetric(horizontal:Gap.xl-Gap.xs),childrenPadding:const EdgeInsets.fromLTRB(Gap.xl-Gap.xs,0,Gap.xl-Gap.xs,Gap.xl-Gap.xs),
           leading:const Icon(Icons.swap_horiz_rounded),title:const Text('Change connection'),subtitle:const Text('Pair with another relay or enter a token'),
@@ -180,7 +189,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ])),
       if(kDebugMode) const SectionLabel('Development'),
       if(kDebugMode) Panel(child:SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Design preview'),subtitle:const Text('Show labeled sample sessions, tasks and usage. Does not affect device data.'),value:preview,onChanged:(value){ref.read(previewProvider.notifier).state=value;ref.read(previewReadProvider.notifier).state={};ref.read(previewQueueProvider.notifier).reset();ref.read(previewInteractionsProvider.notifier).reset();})),
-      Padding(padding:const EdgeInsets.only(top:Gap.sm),child:Text('Pygg Sync · Development 0.0.8',textAlign:TextAlign.center,style:t.bodySmall?.copyWith(color:c.onSurfaceVariant))),
+      Padding(padding:const EdgeInsets.only(top:Gap.sm),child:Text('Pygg Sync · $appVersion',textAlign:TextAlign.center,style:t.bodySmall?.copyWith(color:c.onSurfaceVariant))),
     ]);
   }
 }

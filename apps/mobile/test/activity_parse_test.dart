@@ -15,6 +15,8 @@ void main(){
       base(4,{'kind':'command_sent','type':'start'}),
       base(5,{'kind':'command_finished','type':'start','ok':false,'error':'busy'}),
       base(6,{'kind':'something_new'}),
+      base(7,{'kind':'command_sent','type':'decide'}),
+      base(8,{'kind':'command_finished','type':'continue','ok':true}),
     ];
     final parsed=[for(final r in raw) ActivityEntry.tryParse(r)];
     expect(parsed.every((e)=>e!=null),isTrue);
@@ -28,6 +30,8 @@ void main(){
     expect(activityHeadline(e[3]),'Task sent from phone');
     expect(activityHeadline(e[4]),'Task failed: busy');
     expect(e[5].title,'Activity reported');
+    expect(e[6].title,'Approval answer sent from phone');
+    expect(e[7].title,'Continued on PC');
   });
 
   test('a malformed entry is dropped on its own',(){
