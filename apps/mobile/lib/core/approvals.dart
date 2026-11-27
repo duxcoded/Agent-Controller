@@ -51,6 +51,7 @@ class ApprovalApi {
     'remote_control_off'=>'Remote control is off on this PC. Turn it on in Pygg Sync on the PC.',
     'conversations_off'=>'Conversation sharing is off in Pygg Sync on the PC.',
     'unknown_target'=>'That folder, session or task is no longer available on the PC.',
+    'not_allowed'=>'This PC cannot run that agent. Check that it is installed on the PC and allowed in Pygg Sync.',
     'wrong_viewer'=>'This was requested by another phone.',
     'duplicate'=>'This command was already sent.',
     'queue_full'=>'The PC has too many commands waiting. Try again in a minute.',
@@ -168,8 +169,9 @@ class RemoteApi extends ApprovalApi {
   }
   const RemoteApi({super.signer});
 
-  Future<String> start(RelayConfig config,{required String deviceId,required String workspaceId,required String prompt,String? commandId,http.Client? client})=>
-    _command(config,{'deviceId':deviceId,'commandId':commandId??newCommandId(),'type':'start','workspaceId':workspaceId,'prompt':prompt},client);
+  /// [agent]: claude-code (the default, not sent) or codex.
+  Future<String> start(RelayConfig config,{required String deviceId,required String workspaceId,required String prompt,String agent='claude-code',String? commandId,http.Client? client})=>
+    _command(config,{'deviceId':deviceId,'commandId':commandId??newCommandId(),'type':'start','workspaceId':workspaceId,'prompt':prompt,if(agent!='claude-code')'agent':agent},client);
 
   Future<String> prompt(RelayConfig config,{required String deviceId,required String managedId,required String prompt,String? commandId,http.Client? client})=>
     _command(config,{'deviceId':deviceId,'commandId':commandId??newCommandId(),'type':'prompt','managedId':managedId,'prompt':prompt},client);

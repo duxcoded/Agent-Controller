@@ -183,8 +183,10 @@ class Workspace {
 
 /// A Claude Code session the phone started on the PC.
 class ManagedSession {
-  const ManagedSession({required this.managedId,required this.workspaceId,required this.status,required this.lastMessage,required this.startedAt,required this.updatedAt,this.sessionKey,this.activity});
+  const ManagedSession({required this.managedId,required this.workspaceId,required this.status,required this.lastMessage,required this.startedAt,required this.updatedAt,this.sessionKey,this.activity,this.agent='claude-code'});
   final String managedId,workspaceId,status,lastMessage;
+  /// Which agent the PC runs for this: claude-code (the default) or codex.
+  final String agent;
   final String? sessionKey,activity;
   final DateTime startedAt,updatedAt;
   static const statuses={'starting','running','waiting_approval','idle','failed','interrupted'};
@@ -197,7 +199,7 @@ class ManagedSession {
     if(status is! String||!statuses.contains(status))return null;
     if(act!=null&&!ObservedSession.validActivity(act))return null;
     if(msg is! String||msg.length>3000||started==null||updated==null)return null;
-    return ManagedSession(managedId:id,workspaceId:ws,sessionKey:key as String?,status:status,activity:act as String?,lastMessage:demoText(msg),startedAt:started,updatedAt:updated);
+    return ManagedSession(managedId:id,workspaceId:ws,sessionKey:key as String?,status:status,activity:act as String?,lastMessage:demoText(msg),startedAt:started,updatedAt:updated,agent:v['agent']=='codex'?'codex':'claude-code');
   }
   /// A new prompt is accepted only between turns.
   bool get canContinue=>const {'idle','failed','interrupted'}.contains(status);

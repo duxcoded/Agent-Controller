@@ -26,6 +26,7 @@ class NewSessionSheet extends StatefulWidget {
 
 class _NewSessionSheetState extends State<NewSessionSheet> {
   late Device? pc=widget.ready.isEmpty?null:widget.ready.first;
+  String agent='claude-code';
   @override
   Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
@@ -41,11 +42,13 @@ class _NewSessionSheetState extends State<NewSessionSheet> {
       const SizedBox(height:Gap.lg),
       Text('Agent',style:t.labelMedium?.copyWith(color:c.onSurfaceVariant)),
       const SizedBox(height:Gap.xs),
-      Row(children:[
-        const AgentBadge(provider:'claude-code',label:'Claude Code'),
-        const SizedBox(width:Gap.sm),
-        Expanded(child:Text('Other agents can be watched and approved, not started, yet.',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant))),
+      Wrap(spacing:Gap.sm,runSpacing:Gap.sm,children:[
+        for(final (id,name) in const [('claude-code','Claude Code'),('codex','Codex')]) ChoiceChip(showCheckmark:false,
+          avatar:AgentLogo(provider:id,label:name,size:18),label:Text(name),selected:agent==id,
+          onSelected:(_)=>setState(()=>agent=id)),
       ]),
+      const SizedBox(height:Gap.xs),
+      Text('Other agents can be watched and approved, not started, yet.',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant)),
       const SizedBox(height:Gap.lg),
       if(pc==null)...[
         Panel(color:c.surfaceContainerHigh,child:Text(why,style:t.bodyMedium)),
@@ -58,7 +61,7 @@ class _NewSessionSheetState extends State<NewSessionSheet> {
           Wrap(spacing:Gap.sm,children:[for(final d in widget.ready) ChoiceChip(showCheckmark:false,label:Text(d.name),selected:pc!.id==d.id,onSelected:(_)=>setState(()=>pc=d))]),
           const SizedBox(height:Gap.md),
         ],
-        RunForm(key:ValueKey(pc!.id),device:pc!,onSent:()=>Navigator.of(context).maybePop()),
+        RunForm(key:ValueKey(pc!.id),device:pc!,agent:agent,onSent:()=>Navigator.of(context).maybePop()),
       ],
     ]));
   }

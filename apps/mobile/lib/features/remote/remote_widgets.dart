@@ -43,8 +43,10 @@ final runDraftProvider=StateProvider<Map<String,String>>((_)=>const {});
 /// Folder picker, prompt and Run. Only folders the PC allowed are offered;
 /// the phone never sends a path.
 class RunForm extends ConsumerStatefulWidget {
-  const RunForm({super.key,required this.device,this.onSent});
+  const RunForm({super.key,required this.device,this.onSent,this.agent='claude-code'});
   final Device device;
+  /// claude-code or codex.
+  final String agent;
   final VoidCallback? onSent;
   @override
   ConsumerState<RunForm> createState()=>_RunFormState();
@@ -75,7 +77,7 @@ class _RunFormState extends ConsumerState<RunForm> {
     setState(()=>_busy=true);
     HapticFeedback.mediumImpact();
     try{
-      final id=await ref.read(remoteApiProvider).start(config,deviceId:widget.device.id,workspaceId:ws,prompt:_prompt.text.trim());
+      final id=await ref.read(remoteApiProvider).start(config,deviceId:widget.device.id,workspaceId:ws,prompt:_prompt.text.trim(),agent:widget.agent);
       ref.read(sentCommandsProvider.notifier).update((m)=>{...m,id:(deviceId:widget.device.id,type:'start',managedId:null,sentAt:DateTime.now())});
       ref.invalidate(devicesProvider);
       _prompt.clear();
@@ -111,8 +113,8 @@ class _RunFormState extends ConsumerState<RunForm> {
       const SizedBox(height:Gap.md),
       TextField(controller:_prompt,enabled:!_busy,minLines:3,maxLines:8,maxLength:4000,
         textCapitalization:TextCapitalization.sentences,
-        decoration:const InputDecoration(labelText:'What should Claude do?',alignLabelWithHint:true,
-          helperText:'Runs with your usual Claude Code permission rules. Anything that needs permission asks this phone.',helperMaxLines:3)),
+        decoration:InputDecoration(labelText:'What should ${widget.agent=='codex'?'Codex':'Claude'} do?',alignLabelWithHint:true,
+          helperText:'Runs with your usual ${widget.agent=='codex'?'Codex':'Claude Code'} permission rules. Anything that needs permission asks this phone.',helperMaxLines:3)),
       const SizedBox(height:Gap.sm),
       FilledButton.icon(onPressed:ready?_run:null,
         icon:_busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.play_arrow_rounded),
@@ -224,7 +226,7 @@ class _ManagedSessionCardState extends ConsumerState<ManagedSessionCard> {
         Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Row(children:[
-              Icon(Icons.folder_outlined,size:16,color:c.onSurfaceVariant),const SizedBox(width:Gap.xs),
+              AgentLogo(provider:m.agent,size:16),const SizedBox(width:Gap.xs),
               Flexible(child:Text(_folder(),style:mono(t.titleSmall),overflow:TextOverflow.ellipsis)),
             ]),
             const SizedBox(height:2),

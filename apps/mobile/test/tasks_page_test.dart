@@ -25,7 +25,7 @@ Device pc({bool rc=true,List<ManagedSession> sessions=const [],List<RemoteComman
 class FakeRemote extends RemoteApi {
   final calls=<Map<String,String>>[];
   @override
-  Future<String> start(RelayConfig config,{required String deviceId,required String workspaceId,required String prompt,String? commandId,http.Client? client})async{
+  Future<String> start(RelayConfig config,{required String deviceId,required String workspaceId,required String prompt,String agent='claude-code',String? commandId,http.Client? client})async{
     calls.add({'type':'start','workspaceId':workspaceId,'prompt':prompt});return newCommandId();
   }
   @override

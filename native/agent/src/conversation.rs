@@ -3,7 +3,8 @@
 //! Privacy (decided with the user): only when the phone opens a session, the last 30 messages
 //! (prompts, Claude's text replies, one compact line per tool use) leave the PC, redacted line by
 //! line, ≤48 KB, kept 10 minutes by the relay. Thinking, tool inputs/outputs, meta and subagent
-//! entries are never included. Only files under ~/.claude/projects are read.
+//! entries are never included. Only files under ~/.claude/projects (Claude Code) and
+//! ~/.codex/sessions (Codex rollouts) are read.
 use anyhow::{Context,Result,ensure};
 use serde::Serialize;
 use serde_json::Value;
@@ -87,11 +88,40 @@ pub fn parse(lines:&str)->Vec<Message>{
     }
     out
 }
-/// Last messages of a session's transcript, bounded. `home` limits reads to ~/.claude/projects.
+/// Codex rollout (`~/.codex/sessions/…/rollout-*.jsonl`): `response_item` lines carry the
+/// messages and tool calls. Instructions and environment blocks Codex injects are skipped.
+pub fn parse_codex(lines:&str)->Vec<Message>{
+    let mut out:Vec<Message>=vec![];
+    for line in lines.lines(){
+        let Ok(v)=serde_json::from_str::<Value>(line)else{continue};
+        if v["type"]!="response_item"{continue;}
+        let p=&v["payload"];
+        let at=v["timestamp"].as_str().and_then(|t|chrono::DateTime::parse_from_rfc3339(t).ok()).map(|d|d.timestamp_millis());
+        match p["type"].as_str(){
+            Some("message")=>{
+                let role=match p["role"].as_str(){Some("user")=>"user",Some("assistant")=>"assistant",_=>continue};
+                let text=p["content"].as_array().into_iter().flatten().filter(|c|matches!(c["type"].as_str(),Some("input_text"|"output_text"))).filter_map(|c|c["text"].as_str()).collect::<Vec<_>>().join("\n");
+                let t=text.trim_start();
+                if t.is_empty()||t.starts_with("<environment_context>")||t.starts_with("<user_instructions>")||t.starts_with("<permissions")||t.starts_with("# AGENTS.md")||t.starts_with("<turn_aborted>"){continue;}
+                out.push(Message{role,text:clip(&text),at});
+            }
+            Some("function_call"|"custom_tool_call"|"local_shell_call")=>{
+                let name=match p["name"].as_str(){Some("exec"|"shell"|"exec_command")|None=>"Bash".to_string(),Some("apply_patch")=>"Edit".to_string(),Some(n)=>pygg_sync_hook::tool_name(n).unwrap_or_else(||n.to_string())};
+                if let Some(last)=out.last_mut().filter(|m|m.role=="tool"&&m.text.len()<200){if !last.text.ends_with(&name){last.text.push_str(" · ");last.text.push_str(&name);}}
+                else{out.push(Message{role:"tool",text:format!("Used {name}"),at});}
+            }
+            _=>{}
+        }
+    }
+    out
+}
+/// Last messages of a session's transcript, bounded. Reads only Claude Code transcripts under
+/// ~/.claude/projects and Codex rollouts under ~/.codex/sessions.
 pub fn read(transcript:&Path,home:&Path)->Result<(Vec<Message>,bool)>{
-    let root=std::fs::canonicalize(home.join(".claude").join("projects")).context("no Claude projects folder")?;
     let file=std::fs::canonicalize(transcript).context("transcript not found")?;
-    ensure!(file.starts_with(&root)&&file.extension().is_some_and(|e|e=="jsonl"),"not a Claude Code transcript");
+    let under=|dir:&Path|std::fs::canonicalize(dir).ok().is_some_and(|r|file.starts_with(r));
+    let codex=under(&home.join(".codex").join("sessions"));
+    ensure!((codex||under(&home.join(".claude").join("projects")))&&file.extension().is_some_and(|e|e=="jsonl"),"not an agent transcript");
     let mut f=std::fs::File::open(&file)?;
     let len=f.metadata()?.len();
     let start=len.saturating_sub(TAIL);
@@ -101,7 +131,7 @@ pub fn read(transcript:&Path,home:&Path)->Result<(Vec<Message>,bool)>{
     let buf=String::from_utf8_lossy(&bytes).into_owned();
     // Skip a partial first line when we started mid-file.
     let body=if start>0{buf.split_once('\n').map(|(_,r)|r).unwrap_or("")}else{&buf};
-    let mut msgs=parse(body);
+    let mut msgs=if codex{parse_codex(body)}else{parse(body)};
     let mut truncated=msgs.len()>MAX_MESSAGES||start>0;
     if msgs.len()>MAX_MESSAGES{msgs.drain(..msgs.len()-MAX_MESSAGES);}
     while serde_json::to_vec(&msgs).map(|b|b.len()).unwrap_or(0)>MAX_BYTES&&!msgs.is_empty(){msgs.remove(0);truncated=true;}
@@ -114,4 +144,26 @@ pub async fn upload(client:&reqwest::Client,heartbeat:&reqwest::Url,token:&str,b
     let mut url=heartbeat.clone();url.set_path("/v1/devices/transcripts");
     let r=client.post(url).bearer_auth(token).json(body).send().await?;
     ensure!(r.status().is_success(),"relay refused the transcript");Ok(())
+}
+
+#[cfg(test)]
+mod codex_tests{
+    use super::*;
+    #[test]
+    fn codex_rollout_keeps_user_assistant_and_tools(){
+        let body=[
+            r#"{"timestamp":"2026-11-27T10:10:40.000Z","type":"session_meta","payload":{"id":"t1"}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:41.000Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions instructions>"}]}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:41.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd</environment_context>"}]}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:42.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"create hello.txt"}]}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:43.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"echo"}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:44.000Z","type":"response_item","payload":{"type":"function_call","name":"apply_patch","arguments":"{}"}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:45.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done."}]}}"#,
+            r#"{"timestamp":"2026-11-27T10:10:45.000Z","type":"event_msg","payload":{"type":"task_complete"}}"#,
+        ].join("\n");
+        let m=parse_codex(&body);
+        let got:Vec<(&str,&str)>=m.iter().map(|m|(m.role,m.text.as_str())).collect();
+        assert_eq!(got,vec![("user","create hello.txt"),("tool","Used Bash · Edit"),("assistant","Done.")]);
+        assert!(m[0].at.is_some());
+    }
 }

@@ -84,7 +84,7 @@ class _RemoteTasks extends ConsumerWidget {
       EnterStagger(index:0,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(sessions.isEmpty?'Run Claude Code from here':active>0?'$active task${active==1?'':'s'} running':'No task running',style:t.headlineSmall),
         const SizedBox(height:Gap.xs),
-        Text('Start Claude Code in a folder your PC allows, then follow, continue or stop it.',style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
+        Text('Start Claude Code or Codex in a folder your PC allows, then follow, continue or stop it.',style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
         const SizedBox(height:Gap.lg),
       ])),
       if(enabled.isEmpty)

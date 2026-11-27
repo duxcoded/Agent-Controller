@@ -318,7 +318,8 @@ pub fn normalize(provider:&str,host:&str,event:Option<&str>,raw:&Value,now:i64)-
     let check=if kind=="tool_activity"&&matches!(text(raw,"tool_name"),Some("Bash"|"PowerShell"|"shell"|"exec"|"run_shell_command"|"Execute"|"execute_bash"|"bash")){
         shell_result(raw).and_then(|(c,o,i)|test_check(&c,&o,i))
     }else{None};
-    let local=|k:&str|if provider=="claude-code"{text(raw,k).filter(|v|!v.is_empty()&&v.len()<=1024&&!v.chars().any(char::is_control)).map(str::to_string)}else{None};
+    // Local only (never leaves the PC): what lets the phone continue a session and read its chat.
+    let local=|k:&str|if matches!(provider,"claude-code"|"codex"){text(raw,k).filter(|v|!v.is_empty()&&v.len()<=1024&&!v.chars().any(char::is_control)).map(str::to_string)}else{None};
     let last_reply=if provider=="claude-code"&&kind=="turn_ended"{text(raw,"last_assistant_message").map(|m|clamp_summary(&m.lines().map(redact).collect::<Vec<_>>().join(" "))).filter(|m|!m.is_empty())}else{None};
     Some(Observation{version:1,event_id:Uuid::new_v4().to_string(),provider:provider.into(),host:host.into(),native_session_hash:hash(session),kind,observed_at,native_turn_hash:turn,project,activity,workdir,check,
         session_id:local("session_id"),transcript_path:local("transcript_path"),last_reply})
