@@ -200,6 +200,8 @@ impl Runner{
                 None=>{
                     let id=uuid::Uuid::new_v4().to_string();
                     if let Ok(mut s)=self.state.lock(){
+                        // Room for the queue's run within MAX_MANAGED (the relay's limit too).
+                        make_room(&mut s);
                         s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:next.session.as_ref().map(|c|session_key(&self.device,c)),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now},claude_session:next.session.clone(),cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
                         s.queue_sessions.insert(ws.id.clone(),id.clone());
                     }
@@ -243,6 +245,8 @@ impl Runner{
             if m.status=="running"&&m.session_key.as_ref().is_some_and(|k|waiting.contains(k)){m.status="waiting_approval".into();}
             m
         }).collect();
+        // Never more than the relay accepts, or every heartbeat would be refused: newest first.
+        v.sort_by_key(|m|std::cmp::Reverse(m.updated_at));v.truncate(MAX_MANAGED);
         v.sort_by_key(|m|m.started_at);v
     }
     pub fn pending_results(&self)->Vec<CommandResult>{self.state.lock().map(|s|s.results.iter().take(16).cloned().collect()).unwrap_or_default()}
@@ -553,5 +557,14 @@ fn save_managed(dir:&Path,managed:&HashMap<String,Entry>){
     if let Ok(body)=serde_json::to_vec(&list){
         let tmp=dir.join("managed.json.tmp");
         if std::fs::write(&tmp,body).is_ok(){let _=std::fs::rename(&tmp,dir.join("managed.json"));}
+    }
+}
+
+/// Drop the oldest finished run when the table is full (runs in progress and queue runs stay).
+fn make_room(s:&mut State){
+    while s.managed.len()>=MAX_MANAGED{
+        let queued:HashSet<String>=s.queue_sessions.values().cloned().collect();
+        let Some(o)=s.managed.values().filter(|e|!matches!(e.info.status.as_str(),"starting"|"running")&&!queued.contains(&e.info.managed_id)).min_by_key(|e|e.info.updated_at).map(|e|e.info.managed_id.clone())else{break};
+        s.managed.remove(&o);
     }
 }

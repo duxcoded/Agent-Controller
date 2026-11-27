@@ -146,3 +146,13 @@ fn a_run_cut_off_by_a_restart_is_ended_in_the_session_list(){
     // Saved as interrupted: the next start does not record it again.
     assert!(std::fs::read_to_string(dir.path().join("managed.json")).unwrap().contains("\"interrupted\""));
 }
+
+#[test]
+fn the_heartbeat_never_lists_more_runs_than_the_relay_accepts(){
+    let dir=tempfile::tempdir().unwrap();let project=tempfile::tempdir().unwrap();
+    let now=pygg_sync_agent::contract::now_ms();
+    let runs:Vec<_>=(0..6).map(|i|serde_json::json!({"info":{"managedId":format!("00000000-0000-4000-8000-00000000000{i}"),"workspaceId":"ws-1","sessionKey":null,"status":"idle","activity":null,"lastMessage":"","startedAt":now-60_000+i,"updatedAt":now-30_000+i},"claude_session":null,"cwd":project.path()})).collect();
+    std::fs::write(dir.path().join("managed.json"),serde_json::to_vec(&runs).unwrap()).unwrap();
+    let runner=Runner::new(dir.path().into(),DEVICE.into(),Some(fake_claude()));
+    assert!(runner.managed(&HashSet::new()).len()<=control::MAX_MANAGED);
+}
