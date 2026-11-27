@@ -1,0 +1,14 @@
+{
+  "name": "@pygg-sync/server",
+  "version": "0.0.1",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/index.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "firebase-admin": "^13.4.0"
+  }
+}

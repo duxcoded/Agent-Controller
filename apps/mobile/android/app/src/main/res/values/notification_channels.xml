@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Push alert channel. The id must stay stable: renaming it creates a new
+         channel and leaves the old one (and the user's settings) behind. -->
+    <string name="attention_channel_id" translatable="false">agent_attention</string>
+    <string name="attention_channel_name">Agent attention</string>
+    <string name="attention_channel_description">An agent is waiting for you, failed, was interrupted or hit a rate limit, or this phone was signed out.</string>
+</resources>

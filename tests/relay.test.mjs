@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createRelay } from '../apps/server/src/server.mjs';
+import { sendHeartbeat } from './helpers/heartbeat.mjs';
+test('authenticated agent heartbeat, list, offline, malformed requests',async t=>{
+  let clock=1000;
+  const token='x'.repeat(32), relay=createRelay({token,now:()=>clock});
+  await new Promise(resolve=>relay.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>relay.close(resolve)));
+  const server='http://127.0.0.1:'+relay.address().port;
+  const headers={authorization:'Bearer '+token};
+  assert.equal((await fetch(server+'/health')).status,200);
+  assert.equal((await fetch(server+'/v1/devices')).status,401);
+  assert.equal((await fetch(server+'/v1/devices',{headers:{authorization:'Bearer wrong'}})).status,401);
+  const deviceId=randomUUID();
+  const providers=[{id:'claude-code',detected:true},{id:'codex',detected:false}];
+  assert.equal((await sendHeartbeat({server,token,deviceId,name:'TEST-PC',providers})).accepted,true);
+  const list=async()=> (await (await fetch(server+'/v1/devices',{headers})).json()).devices;
+  assert.equal((await list())[0].online,true);
+  await sendHeartbeat({server,token,deviceId,name:'TEST-PC',providers});
+  assert.equal((await list()).length,1);
+  clock+=60000;
+  assert.equal((await list())[0].online,false);
+  assert.equal((await fetch(server+'/v1/devices/heartbeat',{method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'})).status,400);
+  await assert.rejects(()=>sendHeartbeat({server:'http://example.com',token,deviceId,providers}),/loopback/);
+});
+test('relay fails closed without token',()=>assert.throws(()=>createRelay({token:'short'})));

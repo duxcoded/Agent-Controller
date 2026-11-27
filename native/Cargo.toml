@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["hook", "agent", "spool", "vault", "cli", "e2ee"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

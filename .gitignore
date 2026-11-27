@@ -1,0 +1,23 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.pygg-sync/
+*.log
+.DS_Store
+.dart_tool/
+build/
+.flutter-plugins*
+coverage/
+
+# Rust/Tauri build output
+target/
+apps/desktop-ui/src-tauri/gen/
+
+apps/desktop-ui/src-tauri/runtime/
+apps/desktop-ui/src-tauri/tauri.windows.generated.json
+
+# Build output
+dist/
+.claude/worktrees/
+.idea/

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mint tile from the brand icon. -->
+    <color name="ic_launcher_background">#E9FAF2</color>
+    <!-- Accent for the notification small icon (brand green, the light theme primary). -->
+    <color name="notification_accent">#0A7F56</color>
+</resources>

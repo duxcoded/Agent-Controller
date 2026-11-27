@@ -1,0 +1,14 @@
+# Used by docker-compose.yml. The domain comes from PYGG_SYNC_DOMAIN in .env; Caddy gets and
+# renews the certificate itself.
+{$PYGG_SYNC_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	# Sealed heartbeats (E2EE, docs/51) can reach about 200 KB.
+	request_body {
+		max_size 256KB
+	}
+	reverse_proxy 127.0.0.1:8789
+}

@@ -1,0 +1,114 @@
+[
+  {
+    "provider": "claude-code",
+    "host": "terminal",
+    "raw": {
+      "hook_event_name": "UserPromptSubmit",
+      "session_id": "fixture",
+      "prompt": "secret"
+    },
+    "expected": "turn_started"
+  },
+  {
+    "provider": "claude-code",
+    "host": "terminal",
+    "raw": {
+      "hook_event_name": "PermissionRequest",
+      "session_id": "fixture"
+    },
+    "expected": null
+  },
+  {
+    "provider": "codex",
+    "host": "vscode",
+    "raw": {
+      "hook_event_name": "Interrupt",
+      "session_id": "fixture"
+    },
+    "expected": "interrupted"
+  },
+  {
+    "provider": "cursor",
+    "host": "cursor",
+    "raw": {
+      "hook_event_name": "stop",
+      "conversation_id": "fixture",
+      "status": "completed"
+    },
+    "expected": "turn_ended"
+  },
+  {
+    "provider": "cursor",
+    "host": "cursor",
+    "raw": {
+      "hook_event_name": "stop",
+      "conversation_id": "fixture",
+      "status": "error"
+    },
+    "expected": "failed"
+  },
+  {
+    "provider": "cursor",
+    "host": "cursor",
+    "raw": {
+      "hook_event_name": "stop",
+      "conversation_id": "fixture",
+      "session_id": "different",
+      "status": "completed"
+    },
+    "expected": null
+  },
+  {
+    "provider": "github-copilot",
+    "host": "vscode",
+    "eventName": "agentStop",
+    "raw": {
+      "sessionId": "fixture",
+      "stopReason": "end_turn"
+    },
+    "expected": "turn_ended"
+  },
+  {
+    "provider": "github-copilot",
+    "host": "vscode",
+    "eventName": "errorOccurred",
+    "raw": {
+      "sessionId": "fixture",
+      "recoverable": true
+    },
+    "expected": null
+  },
+  {
+    "provider": "windsurf",
+    "host": "windsurf",
+    "raw": {
+      "trajectory_id": "fixture",
+      "execution_id": "execution",
+      "agent_action_name": "post_cascade_response",
+      "timestamp": "2026-01-01T00:00:00Z"
+    },
+    "expected": "turn_ended"
+  },
+  {
+    "provider": "antigravity",
+    "host": "antigravity",
+    "eventName": "Stop",
+    "raw": {
+      "conversationId": "fixture",
+      "fullyIdle": false,
+      "terminationReason": "model_stop"
+    },
+    "expected": null
+  },
+  {
+    "provider": "antigravity",
+    "host": "antigravity",
+    "eventName": "Stop",
+    "raw": {
+      "conversationId": "fixture",
+      "fullyIdle": true,
+      "terminationReason": "model_stop"
+    },
+    "expected": "turn_ended"
+  }
+]

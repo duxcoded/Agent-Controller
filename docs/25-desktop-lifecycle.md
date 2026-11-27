@@ -1,0 +1,5 @@
+# Desktop lifecycle
+
+Tauri may start and stop only its own native agent child via a fixed executable lookup (installer resources or executable sibling; debug builds also allow the repository release output). No arbitrary executable path or shell command from the renderer. The agent is passed --parent-stdin; a dedicated thread watches EOF and requests shutdown even when the owning UI crashes. The UI closes stdin before bounded wait and force-kills only its owned child if needed. An independently started agent is never stopped by the desktop UI. The existing shared SQLite lock rejects competing writers. Status separates process ownership from authenticated collector reachability; a spawned process is not automatically a healthy connector.
+
+Closing the window hides it to tray only if native tray setup succeeds. Tray Open restores the window; Quit stops the owned agent, not independently launched agents. No default autostart. Dev tokens still come from the launching environment; no credential persistence or internet connection enabled. Actual shutdown, tray behavior and packaging need OS validation.

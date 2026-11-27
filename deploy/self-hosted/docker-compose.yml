@@ -1,0 +1,35 @@
+# Pygg Sync relay with automatic HTTPS (Caddy + Let's Encrypt).
+# 1. Point a DNS name (A/AAAA record) at this server; open ports 80 and 443.
+# 2. cp .env.example .env and set PYGG_SYNC_DOMAIN.
+# 3. docker compose up -d   →   https://<your domain>/health shows {"status":"ok",…}
+# 4. docker compose exec relay node apps/server/src/remote/pairing-admin.mjs device https://<your domain>
+#    prints a one-time PC connection code: paste it in the desktop app (Phone page, Connect).
+# Full guide: docs/self-hosting.md
+#
+# Both services use host networking: the relay listens on 127.0.0.1:8789 only and accepts
+# nothing that does not come through the local TLS proxy.
+services:
+  relay:
+    image: ${PYGG_SYNC_IMAGE:-ghcr.io/nambean/pygg-sync-relay}:${PYGG_SYNC_VERSION:-latest}
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - relay-data:/data
+  caddy:
+    image: caddy:2.8-alpine
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [relay]
+    environment:
+      PYGG_SYNC_DOMAIN: ${PYGG_SYNC_DOMAIN:?set PYGG_SYNC_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:

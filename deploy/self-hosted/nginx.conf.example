@@ -1,0 +1,26 @@
+# Place limit_req_zone and limit_conn_zone in http context, not server context.
+limit_req_zone $binary_remote_addr zone=pygg_sync_ip:10m rate=10r/s;
+limit_conn_zone $binary_remote_addr zone=pygg_sync_conn:10m;
+server {
+    listen 443 ssl;
+    server_name sync.example.com;
+    ssl_certificate /etc/letsencrypt/live/sync.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sync.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    client_max_body_size 256k;
+    client_body_timeout 10s;
+    limit_req zone=pygg_sync_ip burst=30 nodelay;
+    limit_req_status 429;
+    limit_conn pygg_sync_conn 20;
+    # No access log by default; collect privacy-reviewed aggregate metrics separately.
+    access_log off;
+    location / {
+        proxy_pass http://127.0.0.1:8789;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 15s;
+    }
+}

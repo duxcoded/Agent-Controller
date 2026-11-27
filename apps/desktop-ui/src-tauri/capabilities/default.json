@@ -1,0 +1,10 @@
+{
+  "identifier": "local-main",
+  "description": "Local setup window. No shell, filesystem or remote capabilities exposed to JavaScript.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

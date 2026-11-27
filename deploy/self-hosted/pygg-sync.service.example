@@ -1,0 +1,29 @@
+[Unit]
+Description=Pygg Sync self-hosted monitoring relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pyggsync
+Group=pyggsync
+WorkingDirectory=/opt/pygg-sync
+Environment=PYGG_SYNC_ENROLLMENT_FILE=/etc/pygg-sync/enrollment.json
+Environment=PYGG_SYNC_REMOTE_DB=/var/lib/pygg-sync/state.sqlite
+Environment=PYGG_SYNC_REMOTE_PORT=8789
+ExecStart=/usr/bin/node /opt/pygg-sync/apps/server/src/remote/index.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+StateDirectory=pygg-sync
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/pygg-sync
+
+[Install]
+WantedBy=multi-user.target

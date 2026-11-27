@@ -1,0 +1,33 @@
+{
+  "name": "pygg-sync",
+  "version": "0.0.1",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "apps/server",
+    "apps/landing",
+    "packages/*",
+    "apps/desktop-ui"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev:server": "node apps/server/src/index.mjs",
+    "dev:landing": "node apps/landing/start.mjs",
+    "dev:desktop-ui": "npm run dev -w @pygg-sync/desktop-ui",
+    "native:build": "cargo build --release --manifest-path native/Cargo.toml",
+    "native:test": "cargo test --manifest-path native/Cargo.toml",
+    "native:probe": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --probe",
+    "native:doctor": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --doctor",
+    "native:agent": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --collector",
+    "serve:self-hosted": "node apps/server/src/remote/index.mjs",
+    "enrollment:token": "node apps/server/src/remote/generate.mjs",
+    "native:identity": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --identity",
+    "package:windows": "npm run package:windows -w @pygg-sync/desktop-ui",
+    "pairing:admin": "node apps/server/src/remote/pairing-admin.mjs",
+    "npm:pack": "node scripts/npm-pack.mjs"
+  }
+}
