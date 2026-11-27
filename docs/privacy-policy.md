@@ -29,7 +29,7 @@ Folder paths, session ids, full transcripts, files and your agents' credentials 
 ## Security
 - Pairing happens face to face, by scanning a QR on your PC.
 - Content is encrypted with HPKE (X25519, AES-GCM) and signed with Ed25519. Keys are kept in your operating system's secure storage.
-- The design and threat model are public: `docs/51-e2ee-design.md` in the source repository.
+- The design and threat model are public: `docs/security.md` in the source repository.
 
 ## Children
 Pygg Sync is a developer tool and is not directed at children under 13.

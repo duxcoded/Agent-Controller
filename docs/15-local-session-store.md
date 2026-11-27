@@ -1,9 +1,0 @@
-# 15 — Durable session state foundation
-
-> Historical (2026-11-26): the Node agent (`apps/desktop`, `packages/agent-core`, `packages/adapters`) and its npm scripts were removed; the PC agent is `native/` (docs/24).
-
-Node built-in SQLite (Node >=22.13) stores normalized metadata-only session state and bounded observation receipts under the local user's Pygg Sync directory. Atomic transaction commits reducer state and sequence receipt together. Duplicate replays are acknowledged without changing state; conflicting same-sequence events and gaps are explicitly returned. Last 256 receipts per session, at most 1000 sessions; older replay cannot mutate state but is not content-verified. No raw prompt, tool args, source or provider credential is accepted. Stable session key hashes device/runtime/provider/host/native ID; cross-host aliasing remains a future verified operation.
-
-Restart is conservative: historical state retains cursor and last-known status but view is unknown until the new observer generation has evidence. Replayed duplicate events do not refresh state. Session discovery alone cannot resurrect a previously running session. Pending approvals require real connector provenance and request identity. SQLite files are local metadata, not encrypted storage. Production must add single-writer lock, migration/versioning, explicit retention policy, OS access checks and connector authentication before opening ingestion to other processes.
-
-Local diagnostic: npm run sessions:local lists persisted metadata; it opens a separate observer generation and deliberately reports historical data as stale. It cannot read provider sessions yet. No hooks installed, no live session feed sent to mobile/relay, no remote control. Store and test fixtures are ready for integration once real provider events are available. Build/CI deferred to owner.

@@ -105,7 +105,10 @@ class _Hero extends StatelessWidget {
       const SizedBox(height:Gap.md),
       Text(session.title,style:t.headlineSmall,maxLines:2,overflow:TextOverflow.ellipsis),
       const SizedBox(height:Gap.xs),
-      Text(subtitle,style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant)),
+      Row(children:[
+        if(session.provider!=null)...[AgentLogo(provider:session.provider,label:session.providerLabel,size:18),const SizedBox(width:Gap.sm)],
+        Flexible(child:Text(subtitle,style:t.bodyMedium?.copyWith(color:c.onSurfaceVariant))),
+      ]),
       if(session.activityLabel!=null)...[
         const SizedBox(height:Gap.lg),
         Container(padding:const EdgeInsets.symmetric(horizontal:Gap.md,vertical:Gap.sm+2),

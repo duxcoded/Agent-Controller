@@ -156,3 +156,25 @@ fn the_heartbeat_never_lists_more_runs_than_the_relay_accepts(){
     let runner=Runner::new(dir.path().into(),DEVICE.into(),Some(fake_claude()));
     assert!(runner.managed(&HashSet::new()).len()<=control::MAX_MANAGED);
 }
+
+#[test]
+fn codex_json_lines(){
+    use pygg_sync_agent::control::parse_codex_line;
+    assert_eq!(parse_codex_line(r#"{"type":"thread.started","thread_id":"01a2-thread"}"#),Line::Init("01a2-thread".into()));
+    assert_eq!(parse_codex_line(r#"{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"hi"}}"#),Line::Text("hi".into()));
+    assert_eq!(parse_codex_line(r#"{"type":"item.started","item":{"type":"command_execution","command":"npm test"}}"#),Line::Tool("Bash".into()));
+    assert_eq!(parse_codex_line(r#"{"type":"item.completed","item":{"type":"file_change"}}"#),Line::Tool("Edit".into()));
+    assert_eq!(parse_codex_line(r#"{"type":"turn.completed","usage":{}}"#),Line::Result{text:String::new(),error:false});
+    assert_eq!(parse_codex_line(r#"{"type":"turn.failed","error":{"message":"boom"}}"#),Line::Result{text:"boom".into(),error:true});
+    assert_eq!(parse_codex_line(r#"{"type":"error","message":"You've hit your usage limit"}"#),Line::RateLimit);
+    assert_eq!(parse_codex_line("not json"),Line::Other);
+}
+
+#[test]
+fn managed_runs_name_their_agent_only_when_not_claude(){
+    let m=|agent:&str|serde_json::to_value(control::Managed{managed_id:"m".into(),workspace_id:"ws-1".into(),session_key:None,status:"idle".into(),activity:None,last_message:String::new(),started_at:1,updated_at:1,agent:agent.into()}).unwrap();
+    assert!(m("claude-code").get("agent").is_none(),"older relays and phones see the same shape");
+    assert_eq!(m("codex")["agent"],"codex");
+    assert_ne!(control::session_key_for("d","codex","s"),control::session_key_for("d","claude-code","s"));
+    assert_eq!(control::session_key("d","s"),control::session_key_for("d","claude-code","s"));
+}

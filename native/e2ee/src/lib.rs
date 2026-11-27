@@ -1,4 +1,4 @@
-//! Pygg Sync end-to-end encryption core (docs/51-e2ee-design.md, step 1).
+//! Pygg Sync end-to-end encryption core (docs/security.md, step 1).
 //!
 //! - [`frame`]: the only byte encoding that is ever signed, MACed or used as AAD/info:
 //!   a label followed by length-prefixed fields. No JSON, so Rust, Dart and JS agree.

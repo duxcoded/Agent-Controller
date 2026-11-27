@@ -57,8 +57,10 @@ Widget? _mark(BuildContext context,NavItem item,int waiting,int running,Color ri
 /// Floating light capsule: icons only, the open tab is an ink pill with its
 /// name. The round + beside it starts a new session.
 class SyncNavBar extends ConsumerWidget {
-  const SyncNavBar({super.key,required this.index,required this.onSelect,this.onCreate});
+  const SyncNavBar({super.key,required this.index,required this.onSelect,this.onCreate,this.labelsOnly=false});
   final int index;
+  /// Landscape phones: words only, no icons, so the bar stays short and clean.
+  final bool labelsOnly;
   final ValueChanged<int> onSelect;
   final VoidCallback? onCreate;
   static const double height=50;
@@ -71,7 +73,7 @@ class SyncNavBar extends ConsumerWidget {
     final deco=BoxDecoration(color:p.navBackground,borderRadius:BorderRadius.circular(height/2),border:Border.all(color:p.navBorder),boxShadow:shadow);
     return Row(mainAxisSize:MainAxisSize.min,children:[
       Container(height:height,padding:const EdgeInsets.all(3),decoration:deco,child:Row(mainAxisSize:MainAxisSize.min,children:[
-        for(final (i,item) in navItems.indexed) _CapsuleButton(item:item,selected:i==index,mark:_mark(context,item,waiting,running,i==index?p.navSelected:p.navBackground),
+        for(final (i,item) in navItems.indexed) _CapsuleButton(item:item,selected:i==index,labelOnly:labelsOnly,mark:_mark(context,item,waiting,running,i==index?p.navSelected:p.navBackground),
           semantic:_semantic(item,waiting,running),onTap:()=>onSelect(i)),
       ])),
       if(onCreate!=null)...[
@@ -86,9 +88,9 @@ class SyncNavBar extends ConsumerWidget {
 }
 
 class _CapsuleButton extends StatelessWidget {
-  const _CapsuleButton({required this.item,required this.selected,required this.onTap,required this.semantic,this.mark});
+  const _CapsuleButton({required this.item,required this.selected,required this.onTap,required this.semantic,this.mark,this.labelOnly=false});
   final NavItem item;
-  final bool selected;
+  final bool selected,labelOnly;
   final VoidCallback onTap;
   final String semantic;
   final Widget? mark;
@@ -100,9 +102,14 @@ class _CapsuleButton extends StatelessWidget {
     final fg=selected?p.onNavSelected:c.onSurfaceVariant;
     return Semantics(button:true,selected:selected,label:semantic,excludeSemantics:true,child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:onTap,
       child:AnimatedContainer(duration:still?Duration.zero:const Duration(milliseconds:220),curve:Curves.easeOutCubic,
-        height:44,constraints:const BoxConstraints(minWidth:46),padding:EdgeInsets.symmetric(horizontal:selected?14:0),
+        height:44,constraints:const BoxConstraints(minWidth:46),padding:EdgeInsets.symmetric(horizontal:selected||labelOnly?14:0),
         decoration:BoxDecoration(color:selected?p.navSelected:Colors.transparent,borderRadius:BorderRadius.circular(22)),
-        child:Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[
+        child:labelOnly
+          ?Row(mainAxisSize:MainAxisSize.min,children:[
+              Text(item.label,style:TextStyle(fontSize:13,fontWeight:selected?FontWeight.w800:FontWeight.w600,color:fg,height:1)),
+              if(mark!=null)...[const SizedBox(width:5),mark!],
+            ])
+          :Row(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,children:[
           Stack(clipBehavior:Clip.none,children:[
             Icon(selected?item.selectedIcon:item.icon,size:20,color:fg),
             if(mark!=null) Positioned(top:-5,left:12,child:mark!),

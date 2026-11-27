@@ -15,7 +15,7 @@ We will acknowledge your report within a few days and keep you updated until it 
   - anything that leaks content past the relay.
 
 ## Security model
-See [docs/51-e2ee-design.md](docs/51-e2ee-design.md):
+See [docs/security.md](docs/security.md):
 - what the relay can and cannot see;
 - how phones are paired face to face;
 - how commands and approvals are signed;

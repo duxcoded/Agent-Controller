@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../core/theme.dart' show monoFamily;
@@ -318,22 +319,43 @@ class FactRow extends StatelessWidget {
 
 /// Small agent label: a coloured glyph tile plus the agent's name. Agents are
 /// a tag on a session, never a section of their own.
+/// An agent's own logo (assets/agents, the same set as the landing page).
+/// Single-colour logos take the text colour, so they read in dark and light.
+/// Agents without a logo get a neutral tile with their initial.
+class AgentLogo extends StatelessWidget {
+  const AgentLogo({super.key,required this.provider,this.size=16,this.label});
+  final String? provider;
+  final double size;
+  final String? label;
+  static const _files={'claude-code':'claude-code','claude':'claude-code','codex':'codex','cursor':'cursor','kiro':'kiro','qoder':'qoder','opencode':'opencode',
+    'gemini-cli':'gemini-cli','gemini':'gemini-cli','qwen-code':'qwen-code','qwen':'qwen-code','droid':'factory-droid','factory-droid':'factory-droid','grok':'grok',
+    'kimi':'kimi','kimi-cli':'kimi','kilo-code':'kilo-code','kilo':'kilo-code','pi':'pi','github-copilot':'github-copilot','copilot':'github-copilot',
+    'windsurf':'windsurf','antigravity':'antigravity'};
+  static bool has(String? provider)=>_files.containsKey(provider);
+  @override
+  Widget build(BuildContext context){
+    final c=Theme.of(context).colorScheme;
+    final file=_files[provider];
+    if(file==null){
+      final name=label??provider??'';
+      return Container(width:size,height:size,alignment:Alignment.center,decoration:BoxDecoration(color:const Color(0xff6A6475),borderRadius:BorderRadius.circular(size/4)),
+        child:Text(name.isEmpty?'?':name.characters.first.toUpperCase(),style:TextStyle(fontSize:size*.62,height:1,color:Colors.white,fontWeight:FontWeight.w700)));
+    }
+    return ExcludeSemantics(child:SvgPicture.asset('assets/agents/$file.svg',width:size,height:size,theme:SvgTheme(currentColor:c.onSurface)));
+  }
+}
+
 class AgentBadge extends StatelessWidget {
   const AgentBadge({super.key,required this.provider,required this.label});
   final String? provider;
   final String label;
-  static const _tiles={'claude-code':(Color(0xffD97757),'✶'),'codex':(Color(0xff1A1620),'◎'),'cursor':(Color(0xff5B5BD6),'▲'),'gemini-cli':(Color(0xff3B6FD8),'G'),'github-copilot':(Color(0xff3B3540),'⌘')};
   @override
   Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
-    final tile=_tiles[provider]??(const Color(0xff6A6475),label.isEmpty?'?':label.characters.first.toUpperCase());
-    final dark=Theme.of(context).brightness==Brightness.dark;
-    final fill=provider=='codex'&&dark?const Color(0xff5A5460):tile.$1;
     return Container(padding:const EdgeInsets.fromLTRB(4,2,7,2),
       decoration:BoxDecoration(color:c.surfaceContainerHigh,borderRadius:BorderRadius.circular(6)),
       child:Row(mainAxisSize:MainAxisSize.min,children:[
-        Container(width:14,height:14,alignment:Alignment.center,decoration:BoxDecoration(color:fill,borderRadius:BorderRadius.circular(4)),
-          child:Text(tile.$2,style:const TextStyle(fontSize:9,height:1,color:Colors.white,fontWeight:FontWeight.w700))),
+        AgentLogo(provider:provider,label:label,size:14),
         const SizedBox(width:5),
         Text(label,style:TextStyle(fontSize:11.5,height:1.2,fontWeight:FontWeight.w700,color:c.onSurface)),
       ]));

@@ -52,7 +52,7 @@ export function parseSignedCommand(v) {
 export function parseCommandRequest(v) {
   if (!object(v)) fail();
   if (Object.hasOwn(v, 'sig')) return parseSignedCommand(v);
-  const keys = v.type === 'start' ? ['deviceId', 'commandId', 'type', 'workspaceId', 'prompt']
+  const keys = v.type === 'start' ? ['deviceId', 'commandId', 'type', 'workspaceId', 'prompt', ...(object(v) && Object.hasOwn(v, 'agent') ? ['agent'] : [])]
     : v.type === 'prompt' ? ['deviceId', 'commandId', 'type', 'managedId', 'prompt']
     : v.type === 'stop' ? ['deviceId', 'commandId', 'type', 'managedId']
     : v.type === 'enqueue' ? ['deviceId', 'commandId', 'type', 'workspaceId', 'prompt']
@@ -71,6 +71,7 @@ export function parseCommandRequest(v) {
   if (Object.hasOwn(v, 'file') && !validFile(v.file)) fail();
   if (Object.hasOwn(v, 'sessionKey') && (typeof v.sessionKey !== 'string' || !KEY.test(v.sessionKey))) fail();
   if (Object.hasOwn(v, 'position') && !(Number.isSafeInteger(v.position) && v.position >= 0 && v.position < 20)) fail();
+  if (Object.hasOwn(v, 'agent') && !RUN_AGENTS.includes(v.agent)) fail();
   const out = {}; for (const k of keys) out[k] = v[k]; return out;
 }
 export function parseWorkspaces(v) {
@@ -81,17 +82,21 @@ export function parseWorkspaces(v) {
     seen.add(w.id); return { id: w.id, name: w.name };
   });
 }
+/** Agents a phone can start (native/agent/src/control.rs RUN_AGENTS); Claude Code when absent. */
+export const RUN_AGENTS = Object.freeze(['claude-code', 'codex']);
 export function parseManaged(v) {
   if (!Array.isArray(v) || v.length > MAX_MANAGED) fail();
   const seen = new Set();
   return v.map(m => {
-    if (!exact(m, ['managedId', 'workspaceId', 'sessionKey', 'status', 'activity', 'lastMessage', 'startedAt', 'updatedAt'])) fail();
+    const agent = object(m) && Object.hasOwn(m, 'agent');
+    if (!exact(m, ['managedId', 'workspaceId', 'sessionKey', 'status', 'activity', 'lastMessage', 'startedAt', 'updatedAt', ...(agent ? ['agent'] : [])])) fail();
+    if (agent && !RUN_AGENTS.includes(m.agent)) fail();
     if (!UUID.test(String(m.managedId)) || seen.has(m.managedId) || typeof m.workspaceId !== 'string' || !WORKSPACE.test(m.workspaceId)) fail();
     if (m.sessionKey !== null && (typeof m.sessionKey !== 'string' || !KEY.test(m.sessionKey))) fail();
     if (!MANAGED_STATES.includes(m.status) || (m.activity !== null && (typeof m.activity !== 'string' || !TOOL.test(m.activity)))) fail();
     if (!body(m.lastMessage, MAX_LAST_MESSAGE, 0) || !time(m.startedAt) || !time(m.updatedAt)) fail();
     seen.add(m.managedId);
-    return { managedId: m.managedId, workspaceId: m.workspaceId, sessionKey: m.sessionKey, status: m.status, activity: m.activity, lastMessage: m.lastMessage, startedAt: m.startedAt, updatedAt: m.updatedAt };
+    return { managedId: m.managedId, workspaceId: m.workspaceId, sessionKey: m.sessionKey, status: m.status, activity: m.activity, lastMessage: m.lastMessage, startedAt: m.startedAt, updatedAt: m.updatedAt, ...(agent ? { agent: m.agent } : {}) };
   });
 }
 export function parseCommandResults(v) {

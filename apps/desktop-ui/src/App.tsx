@@ -8,12 +8,15 @@ import { Remote } from './views/Remote';
 import { Settings } from './views/Settings';
 import { counts } from './views/Sessions';
 import { Sheet, Spinner } from './ui';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export type Page = 'home' | 'agents' | 'phone' | 'remote' | 'settings';
 const POLL_MS = 10000;
 
 /** One place runs "Set up this PC" so Home and AI agents show the same confirmation and result. */
 export interface SetupFlow { open: () => void; busy: boolean; result: InstallResult | null; error: string | null }
+
+function run(f: (w: ReturnType<typeof getCurrentWindow>) => Promise<void>) { try { return f(getCurrentWindow()).catch(() => {}); } catch { return Promise.resolve(); } }
 
 export function App() {
   const [page, setPage] = useState<Page>('home');
@@ -73,8 +76,19 @@ export function App() {
     </button>
   );
 
+  // Outside the desktop app (design preview in a browser) there is no window to control.
+  const win = { close: () => run(w => w.close()), minimize: () => run(w => w.minimize()), toggleMaximize: () => run(w => w.toggleMaximize()) };
+  const TITLES: Record<Page, string> = { home: 'Home', agents: 'AI agents', phone: 'Phone', remote: 'Remote control', settings: 'Settings' };
   return (
     <div className="window">
+      <div className="titlebar" data-tauri-drag-region>
+        <div className="lights">
+          <button className="light close" aria-label="Close" title="Close" onClick={() => void win.close()} />
+          <button className="light min" aria-label="Minimize" title="Minimize" onClick={() => void win.minimize()} />
+          <button className="light max" aria-label="Zoom" title="Zoom" onClick={() => void win.toggleMaximize()} />
+        </div>
+        <span className="title" data-tauri-drag-region>{TITLES[page]}</span>
+      </div>
       <aside className="sidebar">
         <div className="brand"><img src={state.mascot} alt="" /><div><b>Pygg Sync</b><small style={{ color: state.sideColor }} role="status">{state.side}</small></div></div>
         <nav aria-label="Sections">
@@ -84,7 +98,7 @@ export function App() {
         </nav>
         <div className="side-foot" title={origin ? `Connected to ${origin}` : 'Phone not connected'}>
           <span className={`st ${origin ? 'run' : 'idle'}`} aria-hidden /><span className="text">{status ? (origin ? 'Phone connected' : 'Phone not connected') : '…'}</span>
-          <span className="version">v0.0.2</span>
+          <span className="version">v{__APP_VERSION__}</span>
         </div>
       </aside>
       <main className="main">

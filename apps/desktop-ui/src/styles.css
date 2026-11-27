@@ -51,8 +51,17 @@ button { cursor: default; }
 code { font-family: var(--mono); font-size: .9em; }
 
 /* ---------- Window ---------- */
-.window { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100%; }
-.sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-inline-end: 1px solid var(--line); padding: 16px 12px 12px; }
+.window { display: grid; grid-template-columns: 224px minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100%; }
+/* macOS-style title bar: traffic lights over the sidebar, the page title centred; drag anywhere on it. */
+.titlebar { grid-column: 1 / -1; display: grid; grid-template-columns: 224px 1fr 224px; align-items: center; background: var(--side); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+.titlebar .title { justify-self: center; font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: .01em; }
+.lights { display: flex; gap: 8px; padding-left: 16px; -webkit-app-region: no-drag; }
+.light { width: 13px; height: 13px; border-radius: 50%; border: 0; padding: 0; position: relative; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); }
+.light.close { background: #FF5F57; } .light.min { background: #FEBC2E; } .light.max { background: #28C840; }
+.lights:hover .light::after { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px/1 var(--font); color: rgba(0,0,0,.55); }
+.lights:hover .close::after { content: "×"; } .lights:hover .min::after { content: "–"; } .lights:hover .max::after { content: "+"; }
+.window:not(:focus-within) .light { filter: saturate(.85); }
+.sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-inline-end: 1px solid var(--line); padding: 10px 12px 12px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 16px; min-width: 0; }
 .brand img { width: 44px; height: 44px; flex-shrink: 0; }
 .brand b { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
@@ -134,10 +143,6 @@ code { font-family: var(--mono); font-size: .9em; }
 /* agent chip */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 5px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; background: var(--soft); border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
-.chip i { font-style: normal; width: 14px; height: 14px; border-radius: 4px; display: grid; place-items: center; font-size: 8.5px; font-weight: 800; color: #fff; background: #3B3540; }
-.chip.claude-code i { background: #D97757; } .chip.cursor i { background: #5B5BD6; } .chip.codex i { background: #1A1620; }
-.chip.gemini-cli i { background: #3A7BD5; } .chip.github-copilot i { background: #24292F; } .chip.windsurf i { background: #0B8F7C; }
-@media (prefers-color-scheme: dark) { .chip.codex i, .chip.github-copilot i { background: #5A5460; } }
 .tag { font-size: 11.5px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-inline-start: 6px; vertical-align: 1px; }
 .meta { font-size: 12.5px; color: var(--muted); }
 
@@ -226,3 +231,15 @@ code { font-family: var(--mono); font-size: .9em; }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* One-line session rows (less scrolling). */
+.row.compact { min-height: 46px; padding: 8px 14px; gap: 12px; }
+.agent-tile { width: 30px; height: 30px; border-radius: 9px; background: var(--soft); display: grid; place-items: center; flex-shrink: 0; color: var(--ink); }
+.body.one-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.body.one-line .title { flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body.one-line .meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); }
+/* Agent logos */
+.logo { display: inline-grid; place-items: center; flex-shrink: 0; font-style: normal; color: var(--ink); }
+.logo svg { width: 100%; height: 100%; display: block; }
+.logo.initial { border-radius: 4px; background: #3B3540; color: #fff; font-size: 9px; font-weight: 800; }
+.chip .logo { margin-inline-end: 1px; }

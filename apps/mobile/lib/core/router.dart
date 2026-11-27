@@ -68,6 +68,17 @@ class _SyncShellState extends ConsumerState<SyncShell> {
     final wide=box.maxWidth>=1100&&!shortScreen;
     final rail=wide||box.maxWidth>=600;
     final index=widget.shell.currentIndex;
+    // Landscape phone: a short floating bar of words (no icons), hidden while
+    // scrolling down so the little height there is for content.
+    if(shortScreen){
+      const lift=SyncNavBar.height+18;
+      final show=!hidden;
+      return Scaffold(body:NotificationListener<ScrollUpdateNotification>(onNotification:_onScroll,child:Stack(children:[
+        MediaQuery(data:media.copyWith(padding:media.padding.copyWith(bottom:media.padding.bottom+(show?lift:0))),child:widget.shell),
+        AnimatedPositioned(duration:dur,curve:Curves.easeOutCubic,left:0,right:0,bottom:show?media.padding.bottom+10:-lift-20,
+          child:Center(child:SyncNavBar(index:index,onSelect:select,onCreate:create,labelsOnly:true))),
+      ])));
+    }
     if(rail){
       final canHide=shortScreen;
       final show=!canHide||!hidden;

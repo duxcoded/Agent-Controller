@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, PauseCircle } from 'lucide-react';
 import type { Session, SessionsRead } from '../api';
 import { HOSTS, PROVIDER_NAMES } from '../names';
-import { AgentChip } from '../ui';
+import { AgentLogo } from '../ui';
 
 type Tone = 'run' | 'wait' | 'fail' | 'idle';
 const STATES: Record<string, { label: string; tone: Tone; rank: number }> = {
@@ -50,11 +50,11 @@ function Row({ s, now }: { s: Session; now: number }) {
   else if (s.activity && state.tone === 'wait') parts.push(<>asks to use <code>{s.activity}</code></>);
   else if (s.activity && state.tone === 'run') parts.push(<>using <code>{s.activity}</code></>);
   return (
-    <li className={`row ${state.tone === 'wait' && !stale ? 'tinted' : ''} ${stale ? 'faded' : ''}`}>
-      <div className="body">
-        <div className="title">{s.project ?? <span className="muted">No project</span>}</div>
-        <div className="chips"><AgentChip provider={s.provider} />
-          <span className="meta" title={new Date(s.lastObservedAt).toLocaleString()}>{parts.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p}</span>)}</span></div>
+    <li className={`row compact ${state.tone === 'wait' && !stale ? 'tinted' : ''} ${stale ? 'faded' : ''}`}>
+      <span className="agent-tile" title={PROVIDER_NAMES[s.provider] ?? s.provider}><AgentLogo provider={s.provider} size={18} /></span>
+      <div className="body one-line">
+        <span className="title">{s.project ?? <span className="muted">No project</span>}</span>
+        <span className="meta" title={new Date(s.lastObservedAt).toLocaleString()}>{PROVIDER_NAMES[s.provider] ?? s.provider} · {parts.map((p, i) => <span key={i}>{i ? ' · ' : ''}{p}</span>)}</span>
       </div>
       <span className={`st ${state.tone}`}>{state.label}</span>
     </li>

@@ -70,7 +70,7 @@ fn plain(p:&str)->String{p.strip_prefix(r"\\?\").unwrap_or(p).to_string()}
 /// Claude Code only; the session must be finished with its turn and have its id and folder
 /// recorded on this PC; Remote control must be on; the folder allowed, or "continue any" on.
 pub fn can_continue(config:&Config,local:&crate::store::SessionLocal,status:&str)->bool{
-    if !config.enabled||local.provider!="claude-code"||!matches!(status,"idle"|"completed"|"interrupted"|"failed"){return false;}
+    if !config.enabled||!RUN_AGENTS.contains(&local.provider.as_str())||!matches!(status,"idle"|"completed"|"interrupted"|"failed"){return false;}
     let (Some(_),Some(dir))=(&local.session_id,&local.workdir)else{return false};
     config.continue_any||allowed_folder(config,Path::new(dir)).is_some()
 }
@@ -97,7 +97,9 @@ pub struct Command{pub command_id:String,#[serde(rename="type")]pub kind:String,
     #[serde(default)]pub task_id:Option<String>,#[serde(default)]pub position:Option<usize>,
     #[serde(default)]pub project_id:Option<String>,#[serde(default)]pub file:Option<String>,
     #[serde(default)]pub session_key:Option<String>,
-    #[serde(default)]pub managed_id:Option<String>,#[serde(default)]pub prompt:Option<String>,pub expires_at:i64}
+    #[serde(default)]pub managed_id:Option<String>,#[serde(default)]pub prompt:Option<String>,pub expires_at:i64,
+    /// `start`: which agent runs it (RUN_AGENTS); Claude Code when absent.
+    #[serde(default)]pub agent:Option<String>}
 #[derive(Clone,Debug,Serialize,PartialEq,Eq)]
 #[serde(rename_all="camelCase")]
 pub struct CommandResult{pub command_id:String,pub ok:bool,
@@ -109,7 +111,17 @@ pub struct WorkspaceInfo{pub id:String,pub name:String}
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(rename_all="camelCase")]
 pub struct Managed{pub managed_id:String,pub workspace_id:String,pub session_key:Option<String>,pub status:String,
-    pub activity:Option<String>,pub last_message:String,pub started_at:i64,pub updated_at:i64}
+    pub activity:Option<String>,pub last_message:String,pub started_at:i64,pub updated_at:i64,
+    /// Which agent runs this session; omitted for Claude Code.
+    #[serde(default="claude_code",skip_serializing_if="is_claude_code")]pub agent:String}
+fn claude_code()->String{"claude-code".into()}
+fn is_claude_code(a:&String)->bool{a=="claude-code"}
+/// Agents a phone can start or continue: each needs a headless mode with machine-readable output.
+pub const RUN_AGENTS:&[&str]=&["claude-code","codex"];
+/// The agents this PC can run now (their program is installed).
+pub fn run_agents(claude:Option<&Path>)->Vec<String>{
+    RUN_AGENTS.iter().filter(|a|match **a{"claude-code"=>claude.is_some(),"codex"=>crate::quota::find_codex().is_some(),_=>false}).map(|a|a.to_string()).collect()
+}
 
 // ---------------------------------------------------------------- stream-json parsing
 /// What one line of `claude -p --output-format stream-json` tells us.
@@ -131,6 +143,27 @@ pub fn parse_line(line:&str)->Line{
         _=>Line::Other,
     }
 }
+/// One line of `codex exec --json`.
+pub fn parse_codex_line(line:&str)->Line{
+    let Ok(v)=serde_json::from_str::<serde_json::Value>(line)else{return Line::Other};
+    match v["type"].as_str(){
+        Some("thread.started")=>v["thread_id"].as_str().filter(|s|!s.is_empty()&&s.len()<=128).map(|s|Line::Init(s.into())).unwrap_or(Line::Other),
+        Some("item.started")|Some("item.completed")=>match v["item"]["type"].as_str(){
+            Some("agent_message") if v["type"]=="item.completed"=>v["item"]["text"].as_str().filter(|t|!t.is_empty()).map(|t|Line::Text(t.into())).unwrap_or(Line::Other),
+            Some("command_execution")=>Line::Tool("Bash".into()),
+            Some("file_change")=>Line::Tool("Edit".into()),
+            Some("web_search")=>Line::Tool("WebSearch".into()),
+            Some("mcp_tool_call")=>v["item"]["server"].as_str().and_then(|s|pygg_sync_hook::tool_name(&format!("mcp__{s}__x"))).map(Line::Tool).unwrap_or(Line::Other),
+            _=>Line::Other,
+        },
+        Some("turn.completed")=>Line::Result{text:String::new(),error:false},
+        Some("turn.failed")|Some("error")=>{
+            let msg=v["error"]["message"].as_str().or_else(||v["message"].as_str()).unwrap_or("Codex stopped with an error.");
+            if msg.to_ascii_lowercase().contains("rate limit")||msg.contains("usage limit"){Line::RateLimit}else{Line::Result{text:msg.into(),error:true}}
+        }
+        _=>Line::Other,
+    }
+}
 /// Claude's reply for the phone: redacted line by line, at most MAX_LAST_MESSAGE UTF-16 units.
 pub fn phone_text(text:&str)->String{
     let redacted:Vec<String>=text.lines().map(pygg_sync_hook::redact).collect();
@@ -144,9 +177,10 @@ pub fn phone_text(text:&str)->String{
     out
 }
 /// Same session key the hook events of this session get (contract.rs Event::key, host "terminal").
-pub fn session_key(device:&str,session_id:&str)->String{
+pub fn session_key(device:&str,session_id:&str)->String{session_key_for(device,"claude-code",session_id)}
+pub fn session_key_for(device:&str,agent:&str,session_id:&str)->String{
     let native=crate::contract::sha(session_id.as_bytes());
-    crate::contract::sha(&serde_json::to_vec(&[device,"local","claude-code","terminal",native.as_str()]).unwrap_or_default())
+    crate::contract::sha(&serde_json::to_vec(&[device,"local",agent,"terminal",native.as_str()]).unwrap_or_default())
 }
 
 // ---------------------------------------------------------------- runner
@@ -202,7 +236,7 @@ impl Runner{
                     if let Ok(mut s)=self.state.lock(){
                         // Room for the queue's run within MAX_MANAGED (the relay's limit too).
                         make_room(&mut s);
-                        s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:next.session.as_ref().map(|c|session_key(&self.device,c)),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now},claude_session:next.session.clone(),cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
+                        s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:next.session.as_ref().map(|c|session_key(&self.device,c)),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now,agent:claude_code()},claude_session:next.session.clone(),cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
                         s.queue_sessions.insert(ws.id.clone(),id.clone());
                     }
                     id
@@ -280,6 +314,8 @@ impl Runner{
             "start"=>{
                 let ws=config.workspaces.iter().find(|w|Some(&w.id)==cmd.workspace_id.as_ref()).ok_or("unknown_workspace")?;
                 let prompt=cmd.prompt.as_deref().filter(|p|valid_prompt(p)).ok_or("failed")?;
+                let agent=cmd.agent.clone().unwrap_or_else(claude_code);
+                if !run_agents(self.claude.as_deref()).contains(&agent){return Err("not_allowed");}
                 let id=uuid::Uuid::new_v4().to_string();
                 {
                     let mut s=self.state.lock().map_err(|_|"failed")?;
@@ -289,7 +325,7 @@ impl Runner{
                         let oldest=s.managed.values().filter(|e|!matches!(e.info.status.as_str(),"starting"|"running")&&!queued.contains(&e.info.managed_id)).min_by_key(|e|e.info.updated_at).map(|e|e.info.managed_id.clone());
                         match oldest{Some(o)=>{s.managed.remove(&o);},None=>return Err("limit")}
                     }
-                    s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:None,status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now},claude_session:None,cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
+                    s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:None,status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now,agent:agent.clone()},claude_session:None,cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
                 }
                 self.spawn_turn(&id,prompt,None)?;Ok(Some(id))
             }
@@ -346,7 +382,7 @@ impl Runner{
                             match oldest{Some(o)=>{s.managed.remove(&o);},None=>return Err("limit")}
                         }
                         s.native_hashes.insert(crate::contract::sha(session.as_bytes()));
-                        s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws,session_key:Some(key.to_string()),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now},claude_session:Some(session.clone()),cwd:std::path::PathBuf::from(&dir),stop:None,task:None,cut_off:false});
+                        s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws,session_key:Some(key.to_string()),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now,agent:local.provider.clone()},claude_session:Some(session.clone()),cwd:std::path::PathBuf::from(&dir),stop:None,task:None,cut_off:false});
                         id
                     }
                 };
@@ -377,8 +413,9 @@ impl Runner{
         }
     }
     fn spawn_turn(&self,id:&str,prompt:&str,resume:Option<String>)->Result<(),&'static str>{
+        let (cwd,agent)=self.state.lock().map_err(|_|"failed")?.managed.get(id).map(|e|(e.cwd.clone(),e.info.agent.clone())).ok_or("unknown_session")?;
+        if agent=="codex"{return self.spawn_codex(id,prompt,resume,&cwd);}
         let claude=self.claude.clone().ok_or("failed")?;
-        let cwd=self.state.lock().map_err(|_|"failed")?.managed.get(id).map(|e|e.cwd.clone()).ok_or("unknown_session")?;
         let mut command=tokio::process::Command::new(&claude);
         command.arg("-p").arg(prompt).args(["--output-format","stream-json","--verbose","--permission-mode","default"]);
         if let Some(r)=&resume{command.arg("--resume").arg(r);}
@@ -397,7 +434,25 @@ impl Runner{
         // the user never approved that key in Claude Code.
         if !use_env_api_key(){command.env_remove("ANTHROPIC_API_KEY");}
         #[cfg(windows)]{command.creation_flags(0x08000000);} // CREATE_NO_WINDOW
-        let mut child=match command.spawn(){Ok(c)=>c,Err(_)=>{self.update(id,|m|{m.status="failed".into();m.last_message="Claude Code could not be started on the PC.".into();});return Err("failed");}};
+        self.run_child(id,command,parse_line,"Claude Code")
+    }
+    /// Codex CLI: `codex exec --json`, continued with `codex exec resume <thread> …`. It may edit
+    /// files in the allowed folder but has no network (sandbox `workspace-write`, as Codex's Auto).
+    fn spawn_codex(&self,id:&str,prompt:&str,resume:Option<String>,cwd:&Path)->Result<(),&'static str>{
+        let codex=crate::quota::find_codex().ok_or("failed")?;
+        let mut command=tokio::process::Command::new(&codex);
+        command.arg("exec");
+        if resume.is_some(){command.arg("resume");}
+        command.args(["--json","--skip-git-repo-check","-c","sandbox_mode=\"workspace-write\""]);
+        if let Some(r)=&resume{command.arg(r);}
+        command.arg(prompt);
+        command.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+        for (key,_) in std::env::vars_os(){if key.to_string_lossy().starts_with("PYGG_SYNC_"){command.env_remove(key);}}
+        #[cfg(windows)]{command.creation_flags(0x08000000);}
+        self.run_child(id,command,parse_codex_line,"Codex")
+    }
+    fn run_child(&self,id:&str,mut command:tokio::process::Command,parse:fn(&str)->Line,name:&'static str)->Result<(),&'static str>{
+        let mut child=match command.spawn(){Ok(c)=>c,Err(_)=>{self.update(id,|m|{m.status="failed".into();m.last_message=format!("{name} could not be started on the PC.");});return Err("failed");}};
         // Tie Claude (and everything it starts) to the agent's lifetime, even on a hard kill.
         bind_to_agent(&child);
         let (stop_tx,stop_rx)=oneshot::channel();
@@ -412,7 +467,7 @@ impl Runner{
                     buf.clear();
                     match (&mut lines).take(MAX_LINE as u64).read_until(b'\n',&mut buf).await{Ok(0)|Err(_)=>break,Ok(_)=>{}}
                     if buf.len()>=MAX_LINE{continue;}
-                    match parse_line(&String::from_utf8_lossy(&buf)){
+                    match parse(&String::from_utf8_lossy(&buf)){
                         Line::Init(session)=>runner.on_init(&id,&session),
                         Line::Tool(t)=>runner.update(&id,|m|m.activity=Some(t)),
                         Line::Text(t)=>runner.update(&id,|m|m.last_message=phone_text(&t)),
@@ -456,7 +511,8 @@ impl Runner{
         Ok(())
     }
     fn on_init(&self,id:&str,session:&str){
-        let key=session_key(&self.device,session);
+        let agent=self.state.lock().ok().and_then(|s|s.managed.get(id).map(|e|e.info.agent.clone())).unwrap_or_else(claude_code);
+        let key=session_key_for(&self.device,&agent,session);
         if let Ok(mut s)=self.state.lock(){
             s.native_hashes.insert(crate::contract::sha(session.as_bytes()));
             if let Some(e)=s.managed.get_mut(id){e.claude_session=Some(session.into());e.info.session_key=Some(key);e.info.updated_at=crate::contract::now_ms();}

@@ -19,6 +19,7 @@ dependencies:
   cryptography: ^2.9.0
   permission_handler: 12.0.1
   local_auth: 2.3.0
+  flutter_svg: ^2.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -26,6 +27,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/mascots/
+    - assets/agents/
   # Bundled (OFL, see assets/fonts/OFL-*.txt); no runtime font download.
   fonts:
     - family: PlusJakartaSans

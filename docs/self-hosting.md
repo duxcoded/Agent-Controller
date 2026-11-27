@@ -55,9 +55,9 @@ Push notifications are part of the hosted Pygg Sync Cloud. On a self-hosted rela
 See `deploy/self-hosted/README.md`: Node 22.13+, a systemd unit (`pygg-sync.service.example`) and nginx or Caddy as the TLS proxy (`nginx.conf.example`, `Caddyfile.example`). Allow request bodies of at least 256 KB, because encrypted heartbeats are larger.
 
 ## Limits
-- **One owner per server.** Every paired phone can see every PC on the server. Separate access per user comes with end-to-end encryption step 5 (`docs/51-e2ee-design.md`).
+- **One owner per server.** Every paired phone can see every PC on the server. Separate access per user comes with end-to-end encryption step 5 (`docs/security.md`).
 - Up to 100 PCs and 32 phones.
-- **Security:** end-to-end encrypted between your PC and your phones; see `docs/51-e2ee-design.md`.
+- **Security:** end-to-end encrypted between your PC and your phones; see `docs/security.md`.
 
 ## Troubleshooting
 - **No certificate:** check that the DNS name resolves to this server and that ports 80 and 443 are reachable. Run `docker compose logs caddy`.

@@ -46,7 +46,7 @@ class UsagePage extends ConsumerWidget {
           for(final d in devices)
             if(d.quotaFor(provider) case final q?)
               EnterStagger(index:i,child:_QuotaCard(
-                provider:q.label,device:d.name,showDevice:devices.length>1,observedAt:q.observedAt,recent:q.recent,allowed:q.ordinaryUsageAllowed,
+                providerId:provider,provider:q.label,device:d.name,showDevice:devices.length>1,observedAt:q.observedAt,recent:q.recent,allowed:q.ordinaryUsageAllowed,
                 windows:[for(final w in q.windows)(label:w.label,used:w.usedPercent,resetsAt:w.resetsAt)])),
           if(pinned.contains(provider)&&!devices.any((d)=>d.quotaFor(provider)!=null)) EnterStagger(index:i,child:_NotReported(provider:provider)),
         ],
@@ -70,6 +70,7 @@ class _NotReported extends StatelessWidget {
     final claude=provider=='claude-code';
     return Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
+        AgentLogo(provider:claude?'claude-code':'codex',size:20),const SizedBox(width:Gap.sm),
         Expanded(child:Text(claude?'Claude Code':'Codex',style:t.titleMedium)),
         StatusPill('Not reported yet',active:false,color:c.onSurfaceVariant),
       ]),
@@ -87,8 +88,8 @@ typedef QuotaRow=({String label,int used,DateTime? resetsAt});
 /// One provider's limits on one PC: a bar per window, coloured by how close
 /// it is to the limit, with the reported reset time.
 class _QuotaCard extends StatelessWidget {
-  const _QuotaCard({required this.provider,required this.device,required this.observedAt,required this.allowed,required this.windows,this.showDevice=true,this.recent=true});
-  final String provider,device;
+  const _QuotaCard({required this.providerId,required this.provider,required this.device,required this.observedAt,required this.allowed,required this.windows,this.showDevice=true,this.recent=true});
+  final String providerId,provider,device;
   final bool showDevice,recent;
   final DateTime? observedAt;
   final bool? allowed;
@@ -102,7 +103,7 @@ class _QuotaCard extends StatelessWidget {
     return Panel(padding:const EdgeInsets.all(Gap.lg+Gap.xs),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(provider,style:t.titleMedium),
+          Row(children:[AgentLogo(provider:providerId,label:provider,size:20),const SizedBox(width:Gap.sm),Flexible(child:Text(provider,style:t.titleMedium))]),
           if(showDevice) Text('on $device',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant)),
         ])),
         // Older readings say how old they are instead of looking live.

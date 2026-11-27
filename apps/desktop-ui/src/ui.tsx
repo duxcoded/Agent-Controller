@@ -54,10 +54,20 @@ export function Sheet({ title, subtitle, onClose, children, actions }: { title: 
 }
 
 /** Small agent label, as on the phone: coloured initial + name. */
+// Official agent logos (assets/agents, see apps/mobile/assets/agents/README.md).
+const LOGOS = import.meta.glob('./assets/agents/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const LOGO_FILE: Record<string, string> = { droid: 'factory-droid', 'factory-droid': 'factory-droid', qwen: 'qwen-code', kilo: 'kilo-code', copilot: 'github-copilot' };
+export function AgentLogo({ provider, size = 16 }: { provider: string; size?: number }) {
+  const svg = LOGOS[`./assets/agents/${LOGO_FILE[provider] ?? provider}.svg`];
+  if (!svg) {
+    const name = PROVIDER_NAMES[provider] ?? provider;
+    return <i className="logo initial" style={{ width: size, height: size }} aria-hidden>{name.slice(0, 1).toUpperCase()}</i>;
+  }
+  return <i className="logo" style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: svg }} />;
+}
 export function AgentChip({ provider }: { provider: string }) {
   const name = PROVIDER_NAMES[provider] ?? provider;
-  const initial = name.split(/[\s-]+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
-  return <span className={`chip ${provider}`}><i aria-hidden>{initial}</i>{name}</span>;
+  return <span className={`chip ${provider}`}><AgentLogo provider={provider} size={14} />{name}</span>;
 }
 
 /** A section title row: heading on the left, quiet detail on the right. */

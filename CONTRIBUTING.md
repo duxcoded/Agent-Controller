@@ -29,7 +29,7 @@ Thanks for helping. Issues and pull requests are welcome. Please open an issue b
 
 ## Rules every change keeps
 - **Fail-open** (`docs/adr/0002-fail-open.md`): a hook never blocks or slows an AI agent. On any error it prints the neutral answer, and the agent asks on the PC as usual.
-- **The PC obeys only paired phones** (`docs/51-e2ee-design.md`). Commands, approvals and Away changes are signed by a phone paired face to face, and what the phone shows is signed by the PC. Never add a path that trusts the relay's word.
+- **The PC obeys only paired phones** (`docs/security.md`). Commands, approvals and Away changes are signed by a phone paired face to face, and what the phone shows is signed by the PC. Never add a path that trusts the relay's word.
 - **Minimal data:** nothing leaves the PC unless a feature needs it. Paths and session ids stay on the PC. Text is redacted before it leaves.
 - **Bounded:** every message has exact shapes and size limits, checked on both sides.
 - **Tests:** add a test that fails without your change. For anything touching crypto or trust, include a test where the attack fails.

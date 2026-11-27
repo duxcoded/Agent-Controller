@@ -29,20 +29,17 @@ The relay forwards sealed messages; only your paired devices can read them.
 
 1. **Download** the Windows and Android apps from [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases) (v0.1.0 beta).
 2. **Run the relay** with Docker using the [self-hosting guide](docs/self-hosting.md).
-3. **Pair your phone** by scanning the QR code in the PC app. See the [pairing guide](docs/32-qr-pairing.md).
+3. **Pair your phone** by scanning the QR code in the PC app. 
 
 Android is available today; iOS is coming. A paid managed Cloud with push notifications is coming.
 
 ## Supported agents
 
-Claude Code, Codex, Cursor, Kiro, Qoder, OpenCode, Gemini CLI, Qwen Code and more. See the [supported agents guide](docs/49-ide-agents.md) for setup and capabilities.
+Claude Code, Codex, Cursor, Kiro, Qoder, OpenCode, Gemini CLI, Qwen Code and more. See [supported agents](docs/agents.md).
 
 ## Documentation
 
-- [Self-hosting](docs/self-hosting.md) · [Architecture](docs/02-architecture.md) · [Encryption design](docs/51-e2ee-design.md)
-- [One-click install](docs/40-one-click-install.md) · [CLI and npm](docs/41-cli-npm.md) · [Hook connectors](docs/17-hook-connectors.md) · [Native agent](docs/24-native-agent.md)
-- [Remote approvals](docs/43-remote-approvals.md) · [Remote control](docs/44-remote-control.md) · [Task queue](docs/45-task-queue.md) · [Usage](docs/46-usage.md) · [Projects](docs/47-projects.md)
-- [QR pairing](docs/32-qr-pairing.md) · [PC pairing](docs/39-device-pairing.md) · [Design decisions](docs/adr/) · [Security](SECURITY.md)
+[Self-hosting](docs/self-hosting.md) · [Architecture](docs/architecture.md) · [Security](docs/security.md) · [Supported agents](docs/agents.md) · [Privacy](docs/privacy-policy.md)
 
 ## Contributing
 

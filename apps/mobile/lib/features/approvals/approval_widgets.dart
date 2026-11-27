@@ -137,8 +137,10 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
           maxLines:2,overflow:TextOverflow.ellipsis,style:t.titleSmall?.copyWith(color:closed?c.onSurfaceVariant:c.tertiary))),
         if(!closed) Text(countdownText(left),style:mono(t.titleSmall)?.copyWith(color:left.inSeconds<60?c.error:c.onSurfaceVariant)),
       ]),
-      if(a.provider!=null&&a.provider!='claude-code'&&questions==null) Padding(padding:const EdgeInsets.only(top:2),
-        child:Text('${a.providerLabel} wants to run this',style:t.bodySmall?.copyWith(color:c.onSurface,fontWeight:FontWeight.w600))),
+      Padding(padding:const EdgeInsets.only(top:4),child:Row(children:[
+        AgentLogo(provider:a.provider??'claude-code',label:a.providerLabel,size:16),const SizedBox(width:6),
+        Flexible(child:Text(questions==null?'${a.providerLabel} wants to run this':'${a.providerLabel} asks',style:t.bodySmall?.copyWith(color:c.onSurface,fontWeight:FontWeight.w600))),
+      ])),
       if(widget.showSession) InkWell(
         onTap:session==null?null:()=>Navigator.of(context,rootNavigator:true).push(MaterialPageRoute<void>(builder:(_)=>ObservedSessionDetailPage(deviceId:widget.device.id,sessionKey:a.sessionKey))),
         child:Padding(padding:const EdgeInsets.only(top:2),child:Text('${session?.title??a.providerLabel} · ${widget.device.name}',style:t.bodySmall?.copyWith(color:c.onSurfaceVariant)))),

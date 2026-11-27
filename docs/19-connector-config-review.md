@@ -1,5 +1,0 @@
-# Connector config review
-
-> Historical (2026-11-26): the Node agent (`apps/desktop`, `packages/agent-core`, `packages/adapters`) and its npm scripts were removed; the PC agent is `native/` (docs/24).
-
-The desktop command `npm run connectors:review -- install cursor cursor powershell "C:\\path\\hooks.json"` reads an explicitly selected existing strict-JSON file and computes an additive merge in memory. For removal, use `remove` and the same provider/host/shell/event selection. It returns only the change summary, digest and generated fragment, not existing values. No files are written. Existing custom settings/hook entries are preserved, exact duplicate entries are skipped, incompatible shapes/versions and Antigravity named-definition conflicts are rejected. Removal matches exact generated entries only; if the bridge path changed or a hook was modified, manual review is required. JSONC and missing files are intentionally unsupported. This feature does not certify provider-specific configuration compatibility. Do not use before validating the provider and shell on a disposable test workspace.

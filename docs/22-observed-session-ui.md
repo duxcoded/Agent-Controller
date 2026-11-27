@@ -1,3 +1,0 @@
-# Observed session UI
-
-Observed session list now prioritizes explicit waiting, then running, then other recent observations and stale records. Search by device/provider/host/session hash, independent provider/state filters and a bounded visible list. The detail view watches the latest device snapshot by device + session key; when disconnected, missing or evicted, it shows unavailable rather than keeping a falsely current status. No conversation/history or remote actions on observed sessions. Preview controls remain separate. Build and CI are deferred to the owner.

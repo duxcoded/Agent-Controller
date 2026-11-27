@@ -1,5 +1,5 @@
 /// Pygg Sync end-to-end encryption core, mirroring `native/e2ee/src/lib.rs`
-/// function by function (docs/51-e2ee-design.md, step 1).
+/// function by function (docs/security.md, step 1).
 ///
 /// - [frame]: the only byte encoding that is ever signed, MACed or used as
 ///   AAD/info: a label followed by length-prefixed fields. No JSON.

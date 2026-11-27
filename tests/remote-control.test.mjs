@@ -198,3 +198,14 @@ test('conversations: last reply on sessions; chat only for the asking phone; con
   assert.throws(()=>parseHeartbeat({...base,sessions:[session({lastReply:'x'.repeat(301)})]}));
   assert.throws(()=>parseHeartbeat({...base,sessions:[session({lastReply:'a\nb'})]}));
 });
+
+test('a run can name its agent: Codex as well as Claude Code',async()=>{
+  const {parseManaged,parseCommandRequest}=await import('../packages/protocol/src/index.mjs');
+  const m={managedId:'11111111-1111-4111-8111-111111111111',workspaceId:'ws-1',sessionKey:null,status:'idle',activity:null,lastMessage:'',startedAt:1,updatedAt:1};
+  assert.deepEqual(parseManaged([m])[0],m,'older agents send no agent field');
+  assert.equal(parseManaged([{...m,agent:'codex'}])[0].agent,'codex');
+  assert.throws(()=>parseManaged([{...m,agent:'rm-rf'}]));
+  const start={deviceId:'22222222-2222-4222-8222-222222222222',commandId:'33333333-3333-4333-8333-333333333333',type:'start',workspaceId:'ws-1',prompt:'hi'};
+  assert.equal(parseCommandRequest({...start,agent:'codex'}).agent,'codex');
+  assert.throws(()=>parseCommandRequest({...start,agent:'other'}));
+});

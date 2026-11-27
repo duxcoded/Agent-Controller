@@ -42,7 +42,7 @@ String? demoReply(String? real)=>!demoNames||real==null?real:_replies[_hash(real
 /// and project name already swapped elsewhere is swapped here too.
 String demoText(String real){
   if(!demoNames)return real;
-  var t=real.replaceAll(RegExp(r'[A-Za-z]:[\/]Users[\/][^\/\s]+'),'~').replaceAll(RegExp(r'/(?:home|Users)/[^/\s]+'),'~');
+  var t=real.replaceAll(RegExp(r'[A-Za-z]:[\\/]Users[\\/][^\\/\s]+'),'~').replaceAll(RegExp(r'/(?:home|Users)/[^/\s]+'),'~');
   final swaps=[for(final e in _seen.entries) if(e.key.startsWith('project:')||e.key.startsWith('pc:')) (e.key.substring(e.key.indexOf(':')+1),e.value)]
     ..sort((a,b)=>b.$1.length.compareTo(a.$1.length));
   for(final (from,to) in swaps){if(from.length>=3)t=t.replaceAll(from,to);}

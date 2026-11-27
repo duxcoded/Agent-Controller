@@ -73,7 +73,7 @@ class _SessionsPageState extends ConsumerState<SessionsPage> {
           onSelect:(f)=>setState((){observedFilter=f;visible=30;})),
         if(providerOptions.length>1) Padding(padding:const EdgeInsets.only(top:Gap.sm),child:SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,clipBehavior:Clip.none,children:[
           Padding(padding:const EdgeInsets.only(right:Gap.sm),child:ChoiceChip(showCheckmark:false,label:const Text('All agents'),selected:selectedProvider==null,onSelected:(_)=>setState((){observedProvider=null;visible=30;}))),
-          for(final p in providerOptions.entries) Padding(padding:const EdgeInsets.only(right:Gap.sm),child:ChoiceChip(showCheckmark:false,label:Text(p.value),selected:selectedProvider==p.key,onSelected:(_)=>setState((){observedProvider=p.key;visible=30;}))),
+          for(final p in providerOptions.entries) Padding(padding:const EdgeInsets.only(right:Gap.sm),child:ChoiceChip(showCheckmark:false,avatar:p.key=='unknown'?null:AgentLogo(provider:p.key,label:p.value,size:16),label:Text(p.value),selected:selectedProvider==p.key,onSelected:(_)=>setState((){observedProvider=p.key;visible=30;}))),
         ]))),
         Padding(padding:const EdgeInsets.only(top:Gap.md),child:Text('${filtered.length} of ${observed.length} sessions · latest relay snapshot',style:Theme.of(context).textTheme.labelMedium?.copyWith(color:Theme.of(context).colorScheme.onSurfaceVariant))),
         if(filtered.isEmpty) const EmptyPanel(icon:Icons.search_off,title:'No matching sessions',message:'Change the agent, status or search filter.'),
