@@ -24,7 +24,19 @@ const SHELL:&[&str]=&["Bash","PowerShell","shell","exec","Shell","run_shell_comm
 const FILES:&[&str]=&["Edit","MultiEdit","Write","NotebookEdit","apply_patch","Read","write_file","edit_file","replace","fsWrite","fsReplace","strReplace","readFile"];
 /// Never remembered: deleting, permissions and ownership, privilege, disks, power, inline code.
 const RISKY:&[&str]=&["rm","del","erase","rmdir","rd","remove-item","sudo","su","doas","runas","chmod","chown","icacls","takeown","dd","mkfs","format","diskpart","shutdown","reboot","stop-computer","restart-computer","kill","taskkill","stop-process","reg","setx","eval","invoke-expression","iex","start-process","xargs","env","nohup","powershell","pwsh","cmd","bash","sh","zsh"];
-const INTERPRETERS:&[&str]=&["python","python3","py","node","deno","bun","ruby","perl","php","osascript"];
+const INTERPRETERS:&[&str]=&["python","python3","py","node","deno","bun","ruby","perl","php","osascript","npx","pnpx","bunx","uvx"];
+/// Subcommands that run whatever comes next: the rule must name the script too.
+const RUNNERS:&[(&str,&str)]=&[("npm","run"),("npm","run-script"),("npm","exec"),("npm","x"),("pnpm","run"),("pnpm","exec"),("pnpm","dlx"),("yarn","run"),("yarn","exec"),("yarn","dlx"),("bun","run"),("bun","x"),("cargo","run"),("uv","run"),("poetry","run"),("pipx","run")];
+/// Subcommands that change how later commands run, or install code: never remembered.
+const NEVER:&[(&str,&str)]=&[("git","config"),("git","submodule"),("npm","config"),("npm","set"),("pip","config"),("cargo","install"),("npm","install"),("npm","i"),("pnpm","add"),("pnpm","install"),("yarn","add"),("pip","install"),("pip3","install")];
+/// Files an agent must never be allowed to change on a rule: agent, hook and Pygg Sync
+/// settings, keys, git internals and secrets.
+pub fn sensitive_path(p:&str)->bool{
+    let n=p.replace('\\',"/").to_ascii_lowercase();
+    let n=if n.starts_with('/'){n}else{format!("/{n}")};
+    ["/.claude","/.pygg-sync","/.ssh","/.gnupg","/.git/","/.codex","/.cursor","/.kiro","/.qwen","/.gemini","/.vscode","/.idea","/.config/","/appdata/","/.aws","/.azure","/.kube","/.npmrc","/.netrc","/.docker","/.env"]
+        .iter().any(|k|n.contains(k))||n.ends_with(".pem")||n.ends_with(".key")||n.contains("settings.json")||n.contains("credentials")
+}
 
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
 #[serde(rename_all="camelCase")]
@@ -57,7 +69,17 @@ pub fn shell_prefix(command:&str)->Option<String>{
     let name=first.rsplit(['/','\\']).next().unwrap_or(first).to_ascii_lowercase();
     let name=name.strip_suffix(".exe").unwrap_or(&name).to_string();
     if RISKY.contains(&name.as_str())||first.contains('=')||first.starts_with('.'){return None;}
-    let sub=words.get(1).filter(|w|!w.starts_with('-')&&!w.contains(['/','\\','.','"','='])&&w.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'-'|'_'|':')));
+    // A flag right after the command (`git -c …`, `git --version`) changes what runs: ask.
+    if words.get(1).is_some_and(|w|w.starts_with('-')){return None;}
+    let sub=words.get(1).filter(|w|!w.contains(['/','\\','.','"','='])&&w.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'-'|'_'|':')));
+    if let Some(s)=sub{
+        let s:&str=s;
+        if NEVER.iter().any(|(c,x)|*c==name&&*x==s){return None;}
+        if RUNNERS.iter().any(|(c,x)|*c==name&&*x==s){
+            let script=words.get(2).filter(|w|!w.starts_with('-')&&w.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'-'|'_'|':'|'.'|'@'|'/')))?;
+            return Some(format!("{first} {s} {script}"));
+        }
+    }
     if INTERPRETERS.contains(&name.as_str()){
         // `python manage.py`-style scripts are fine to name; inline code (-c, -e) never is.
         let script=words.get(1).filter(|w|!w.starts_with('-'))?;
@@ -75,6 +97,7 @@ pub fn matcher_for(tool:&str,summary:&str)->Option<(String,String)>{
     if tool=="AskUserQuestion"{return None;}
     if SHELL.contains(&tool){let p=shell_prefix(summary)?;return Some((format!("shell:{p}"),format!("{p} …")));}
     if FILES.contains(&tool){
+        if sensitive_path(summary){return None;}
         let verb=if matches!(tool,"Read"|"readFile"){"Read files"}else{"Edit files"};
         return Some((format!("files:{verb}"),verb.into()));
     }
@@ -91,7 +114,11 @@ fn matches(rule:&Rule,provider:&str,tool:&str,summary:&str,session_key:&str,work
     if !in_scope{return false;}
     match rule.matcher.split_once(':'){
         Some(("shell",prefix))=>shell_prefix(summary).is_some()&&(summary.trim()==prefix||summary.trim().starts_with(&format!("{prefix} "))),
-        Some(("files",_))=>rule.scope=="session"||file_inside(summary,Path::new(&rule.target)),
+        // Never sensitive files; inside the project, or inside the session's folder when known.
+        Some(("files",_))=>!sensitive_path(summary)&&match rule.scope.as_str(){
+            "project"=>file_inside(summary,Path::new(&rule.target)),
+            _=>workdir.is_none_or(|w|file_inside(summary,w)),
+        },
         Some(("web",h))=>host(summary).as_deref()==Some(h),
         Some(("tool",t))=>t==tool,
         _=>false,
@@ -118,15 +145,21 @@ pub fn path(dir:&Path)->PathBuf{dir.join("rules.json")}
 fn tag(key:&[u8],rules:&[Rule])->String{crate::trust::to_hex(&pygg_sync_e2ee::mac(key,&serde_json::to_vec(rules).unwrap_or_default()))}
 /// Project rules from disk; a file without a valid tag counts as empty (and is reported).
 pub fn load(dir:&Path,key:&[u8])->(Vec<Rule>,bool){
-    let Ok(bytes)=std::fs::read(path(dir))else{return (vec![],false)};
+    // The vault keeps the hash of the last list saved: an older copy put back is refused.
+    let anchor=crate::trust::anchor_get(dir,"rules");
+    let Ok(bytes)=std::fs::read(path(dir))else{return (vec![],anchor.is_some())};
     match serde_json::from_slice::<Saved>(&bytes){
-        Ok(s) if s.rules.len()<=MAX_RULES&&crate::trust::hex(&s.tag).is_some_and(|t|pygg_sync_e2ee::mac_ok(key,&serde_json::to_vec(&s.rules).unwrap_or_default(),&t))=>(s.rules,false),
+        Ok(s) if s.rules.len()<=MAX_RULES&&crate::trust::hex(&s.tag).is_some_and(|t|pygg_sync_e2ee::mac_ok(key,&serde_json::to_vec(&s.rules).unwrap_or_default(),&t))=>{
+            let text=String::from_utf8_lossy(&serde_json::to_vec(&s.rules).unwrap_or_default()).into_owned();
+            match &anchor{Some(a) if *a!=crate::trust::digest(&text)=>(vec![],true),_=>(s.rules,false)}
+        }
         _=>(vec![],true),
     }
 }
 pub fn save(dir:&Path,key:&[u8],rules:&[Rule])->anyhow::Result<()>{
     let body=serde_json::to_vec(&Saved{rules:rules.to_vec(),tag:tag(key,rules)})?;
-    let tmp=dir.join("rules.json.tmp");std::fs::write(&tmp,body)?;std::fs::rename(tmp,path(dir))?;Ok(())
+    let tmp=dir.join("rules.json.tmp");std::fs::write(&tmp,body)?;std::fs::rename(tmp,path(dir))?;
+    crate::trust::anchor_set(dir,"rules",&crate::trust::digest(&String::from_utf8_lossy(&serde_json::to_vec(rules)?)))
 }
 /// Remove one project rule (desktop app).
 pub fn remove(dir:&Path,key:&[u8],id:&str)->anyhow::Result<bool>{

@@ -237,16 +237,21 @@ impl Desktop{
     /// The user's click. Accepting adds the phone, turns "required" on and starts a new epoch.
     pub fn confirm(&self,id:&str,accept:bool,now:i64)->anyhow::Result<()>{
         let Some(c)=self.pairing.confirm(id,accept,now)else{return Ok(())};
-        let mut state=self.state().map_err(|e|anyhow::anyhow!(e))?;
-        trust(&mut state,&c,now).map_err(|e|anyhow::anyhow!(e))?;
-        crate::trust::save(&self.dir,&self.mac_key,&state)
+        crate::trust::locked(&self.dir,||{
+            let mut state=self.state().map_err(|e|anyhow::anyhow!(e))?;
+            trust(&mut state,&c,now).map_err(|e|anyhow::anyhow!(e))?;
+            crate::trust::save(&self.dir,&self.mac_key,&state)
+        })
     }
     /// Removes a phone and signs it out of the relay when this PC created its login. Returns
     /// whether the relay signed it out (false: it was not this PC's login, or the relay was unreachable).
     pub async fn forget(&self,phone_id:&str)->anyhow::Result<bool>{
-        let mut state=self.state().map_err(|e|anyhow::anyhow!(e))?;
-        let viewer=state.phones.iter().find(|p|p.id==phone_id).and_then(|p|p.viewer_id.clone());
-        if forget(&mut state,phone_id){crate::trust::save(&self.dir,&self.mac_key,&state)?;}
+        let viewer=crate::trust::locked(&self.dir,||{
+            let mut state=self.state().map_err(|e|anyhow::anyhow!(e))?;
+            let viewer=state.phones.iter().find(|p|p.id==phone_id).and_then(|p|p.viewer_id.clone());
+            if forget(&mut state,phone_id){crate::trust::save(&self.dir,&self.mac_key,&state)?;}
+            Ok(viewer)
+        })?;
         let Some(viewer)=viewer else{return Ok(false)};
         let signed_out=async{
             let c=pygg_sync_vault::connection().ok()??;
@@ -258,7 +263,7 @@ impl Desktop{
     /// After a tampered trust file: start over with no phones, still "required", a later epoch.
     pub fn reset(&self)->anyhow::Result<()>{
         let state=crate::trust::State{epoch:now_epoch_floor(),required:true,phones:vec![]};
-        crate::trust::save(&self.dir,&self.mac_key,&state)
+        crate::trust::locked(&self.dir,||crate::trust::save(&self.dir,&self.mac_key,&state))
     }
 }
 /// A tampered file's epoch cannot be trusted, so restart above any value it may have had.

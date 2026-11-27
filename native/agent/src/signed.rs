@@ -94,15 +94,29 @@ pub fn seal(device:&str,pc_x25519:&[u8;32],phone:&Keys,command_id:&str,kind:&str
     Some(json!({"deviceId":device,"commandId":command_id,"type":kind,"createdAt":created,"expires":expires,"viewer":to_hex(&viewer),"ct":b64(&ct),"sig":b64(&sig)}))
 }
 
-/// Command ids already acted on (in memory; see START_GRACE_MS for restarts).
+/// Command ids already acted on until they expire, also across agent restarts (`e2ee-seen.json`),
+/// so a relay cannot deliver the same signed command twice around a restart.
 #[derive(Default)]
-pub struct Seen(Mutex<HashMap<String,i64>>);
+pub struct Seen(Mutex<HashMap<String,i64>>,Option<std::path::PathBuf>);
 impl Seen{
+    pub fn persistent(dir:&std::path::Path,now:i64)->Self{
+        let path=dir.join("e2ee-seen.json");
+        let mut m:HashMap<String,i64>=std::fs::read(&path).ok().filter(|b|b.len()<=1<<20).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();
+        m.retain(|_,e|*e>now);
+        Seen(Mutex::new(m),Some(path))
+    }
     fn first(&self,id:&str,expires:i64,now:i64)->bool{
         let Ok(mut m)=self.0.lock()else{return false};
         m.retain(|_,e|*e>now);
         if m.contains_key(id){return false;}
-        m.insert(id.to_string(),expires);true
+        m.insert(id.to_string(),expires);
+        // Recorded before the command runs; if it cannot be recorded it does not run.
+        if let Some(path)=&self.1{
+            let tmp=path.with_extension("json.tmp");
+            let ok=serde_json::to_vec(&*m).ok().is_some_and(|b|std::fs::write(&tmp,b).is_ok()&&std::fs::rename(&tmp,path).is_ok());
+            if !ok{m.remove(id);return false;}
+        }
+        true
     }
 }
 
@@ -160,7 +174,7 @@ impl Runtime{
     /// None where the OS vault is not available (end-to-end features stay off).
     pub fn open(dir:&std::path::Path,device:&str,now:i64)->Option<Self>{
         let (keys,mac)=crate::trust::vault_secrets().ok()?;
-        Some(Runtime{keys,mac,dir:dir.to_path_buf(),device:device.to_string(),started:now,seen:Seen::default(),cache:Mutex::new((None,crate::trust::Loaded::Missing))})
+        Some(Runtime{keys,mac,dir:dir.to_path_buf(),device:device.to_string(),started:now,seen:Seen::persistent(dir,now),cache:Mutex::new((None,crate::trust::Loaded::Missing))})
     }
     fn trust(&self)->crate::trust::Loaded{
         let mtime=std::fs::metadata(crate::trust::path(&self.dir)).and_then(|m|m.modified()).ok();
@@ -184,10 +198,11 @@ impl Runtime{
     pub fn epoch(&self)->Option<u64>{match self.trust(){crate::trust::Loaded::Ok(s)=>Some(s.epoch),_=>None}}
     /// Start a new epoch in the trust state and return it.
     pub fn new_epoch(&self)->Option<u64>{
-        let crate::trust::Loaded::Ok(mut s)=self.trust()else{return None};
-        s.epoch=s.epoch.checked_add(1)?;
-        crate::trust::save(&self.dir,&self.mac,&s).ok()?;
-        Some(s.epoch)
+        crate::trust::locked(&self.dir,||{
+            let crate::trust::Loaded::Ok(mut s)=crate::trust::load(&self.dir,&self.mac)else{anyhow::bail!("no trust state")};
+            s.epoch=s.epoch.checked_add(1).ok_or_else(||anyhow::anyhow!("epoch"))?;
+            crate::trust::save(&self.dir,&self.mac,&s)?;Ok(s.epoch)
+        }).ok()
     }
     /// Relay logins of the trusted phones, when every one of them has one.
     pub fn trusted_viewers(&self)->Option<Vec<String>>{

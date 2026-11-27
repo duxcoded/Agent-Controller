@@ -35,6 +35,15 @@ class HeartbeatOpener {
   Map<String, (int, int)>? _marks;
   /// Last opened box per PC: the relay serves the same heartbeat on every poll.
   final _cache = <String, (int, int, Map<String, dynamic>)>{};
+  /// PCs that put `sentAt` in their boxes (newer agents).
+  final _datedBoxes = <String>{};
+  static const boxMaxAgeMs = 90000, clockSkewMs = 120000;
+
+  /// Whether a verified box still counts as the PC reporting now: a dated box
+  /// no older than 90 s (plus 2 min clock skew); an undated box only from a
+  /// PC that never dated its boxes (older agents).
+  static bool freshBox(Object? sentAt, int nowMs, {required bool datedBefore}) =>
+      sentAt is int ? nowMs - sentAt <= boxMaxAgeMs + clockSkewMs : !datedBefore;
 
   Future<Map<String, (int, int)>> _loadMarks() async {
     if (_marks != null) return _marks!;
@@ -62,11 +71,16 @@ class HeartbeatOpener {
 
   /// The device JSON to parse for one relay entry.
   Future<Map<String, dynamic>> open(Map<String, dynamic> relay) async {
-    if (relay['signed'] != true) return {...relay, 'privacy': Privacy.plain};
     final id = relay['deviceId'];
-    if (id is! String) return withheld(relay, Privacy.unverified);
-    final pin = (await pins.all())[id];
-    if (pin == null) return withheld(relay, Privacy.notPaired);
+    // The pin decides, not the relay's `signed` flag: a relay that drops the
+    // flag and the envelope for a PC this phone paired with must not get its
+    // own plaintext shown. Only PCs never paired face to face may be plain.
+    final pin = id is String ? (await pins.all())[id] : null;
+    if (pin == null) {
+      if (relay['signed'] != true) return {...relay, 'privacy': Privacy.plain};
+      return withheld(relay, id is String ? Privacy.notPaired : Privacy.unverified);
+    }
+    id as String;
     final env = relay['e2ee'];
     if (env is! Map) return withheld(relay, Privacy.unverified);
     final cached = _cache[id];
@@ -86,13 +100,19 @@ class HeartbeatOpener {
       }
     }
     if (full['deviceId'] != id) return withheld(relay, Privacy.unverified);
-    return merge(relay, full, now: _now());
+    // A relay could keep serving the last box while saying "online": once the
+    // PC dates its boxes, an old one means the PC is not reporting.
+    final now = _now();
+    final sentAt = full['sentAt'];
+    if (sentAt is int) _datedBoxes.add(id);
+    final fresh = freshBox(sentAt, now.millisecondsSinceEpoch, datedBefore: _datedBoxes.contains(id));
+    return merge(relay, full, now: now, fresh: fresh);
   }
 
   /// The box as the device, with the relay's liveness, command states and
   /// still-open approvals; sessions aged like the relay ages plaintext ones.
-  static Map<String, dynamic> merge(Map<String, dynamic> relay, Map<String, dynamic> full, {required DateTime now}) {
-    final online = relay['online'] == true;
+  static Map<String, dynamic> merge(Map<String, dynamic> relay, Map<String, dynamic> full, {required DateTime now, bool fresh = true}) {
+    final online = relay['online'] == true && fresh;
     final open = {for (final a in (relay['approvals'] is List ? relay['approvals'] as List : const [])) if (a is Map) a['approvalId']};
     final sessions = full['sessions'] is List ? full['sessions'] as List : const [];
     return {
@@ -111,9 +131,11 @@ class HeartbeatOpener {
   /// A signed PC whose content could not be verified: keep only who it is and
   /// whether it is online; never show the relay's skeleton as if it were real.
   static Map<String, dynamic> withheld(Map<String, dynamic> relay, String privacy) => {
-        for (final k in const ['deviceId', 'name', 'platform', 'providers', 'online', 'lastSeen', 'signed', 'away', 'remoteControl']) if (relay.containsKey(k)) k: relay[k],
+        for (final k in const ['deviceId', 'name', 'platform', 'providers', 'online', 'lastSeen', 'away', 'remoteControl']) if (relay.containsKey(k)) k: relay[k],
         if (!relay.containsKey('providers')) 'providers': const [],
         if (privacy == Privacy.notTrusted) 'trustedPhones': const <String>[] else if (relay.containsKey('trustedPhones')) 'trustedPhones': relay['trustedPhones'],
+        // Withheld content is always treated as a signed PC's.
+        'signed': true,
         'privacy': privacy,
       };
 }

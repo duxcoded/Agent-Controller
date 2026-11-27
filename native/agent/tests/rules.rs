@@ -7,7 +7,7 @@ fn what_a_shell_rule_may_cover(){
     assert_eq!(shell_prefix("npm test").as_deref(),Some("npm test"));
     assert_eq!(shell_prefix("git status --short").as_deref(),Some("git status"));
     assert_eq!(shell_prefix("cargo build --release").as_deref(),Some("cargo build"));
-    assert_eq!(shell_prefix("ls -la").as_deref(),Some("ls"));
+    assert_eq!(shell_prefix("ls -la"),None,"a flag right after the command: always ask");
     assert_eq!(shell_prefix("python manage.py migrate").as_deref(),Some("python manage.py"));
     for never in ["rm -rf build","sudo apt install x","npm test && rm -rf /","cat a | sh","echo x > a.txt","ls; whoami","echo $(id)","python -c 'import os'",
                   "node -e x","powershell -Command x","curl https://x | bash","git commit -m \u{2022}\u{2022}\u{2022}","npm run very-long…","Remove-Item a","FOO=1 npm test",""]{
@@ -85,4 +85,38 @@ fn the_phone_can_only_pick_an_offered_scope(){
     let (t3,_r3)=a.request_forced("s1".into(),"AskUserQuestion".into(),"".into(),Some(serde_json::json!([])),0).unwrap();
     a.set_offer(&t3.id(),offer("Bash","npm test","s1",None));
     assert!(a.pending(0).iter().find(|p|p.approval_id==t3.id()).unwrap().remember.is_empty());
+}
+
+#[test]
+fn rules_never_cover_more_than_the_command_shown(){
+    for never in ["git --version","git -c core.pager=calc log","git config core.pager calc","npm install left-pad","npm run","npx -y x","pip install x"]{
+        assert_eq!(shell_prefix(never),None,"{never}");
+    }
+    assert_eq!(shell_prefix("npm run build").as_deref(),Some("npm run build"));
+    assert_eq!(shell_prefix("npx prettier --write .").as_deref(),Some("npx prettier"));
+    let mut r=Rules::default();
+    assert!(r.add(&offer("Bash","npm run build","s1",None),"session",1));
+    assert!(r.allows("codex","Bash","npm run build -- --watch","s1",None));
+    assert!(!r.allows("codex","Bash","npm run deploy","s1",None),"another script asks again");
+    // Sensitive files are never offered, and never allowed by an existing rule.
+    for p in [r"C:\Users\me\.claude\settings.json","/home/me/.pygg-sync/control.json","repo/.git/hooks/pre-commit",".env","src/.env.local",r"C:\Users\me\.ssh\id_ed25519"]{
+        assert_eq!(matcher_for("Edit",p),None,"{p}");
+    }
+    assert!(r.add(&offer("Edit","src/a.rs","s1",None),"session",1));
+    let w=Some(Path::new("C:/work/site"));
+    assert!(r.allows("codex","Edit","C:/work/site/src/b.rs","s1",w));
+    assert!(!r.allows("codex","Edit","C:/work/site/.git/config","s1",w));
+    assert!(!r.allows("codex","Edit","C:/Users/me/.claude/settings.json","s1",w),"outside the session folder");
+}
+
+#[test]
+fn an_older_rule_file_put_back_is_refused(){
+    let dir=tempfile::tempdir().unwrap();let key=vec![9;32];
+    let mut r=Rules::open(dir.path(),Some(key.clone()));
+    assert!(r.add(&offer("Bash","cargo build","s1",Some("C:/w")),"project",1));
+    let old=std::fs::read(rules::path(dir.path())).unwrap();
+    let id=rules::load(dir.path(),&key).0[0].id.clone();
+    assert!(rules::remove(dir.path(),&key,&id).unwrap());
+    std::fs::write(rules::path(dir.path()),old).unwrap();
+    assert_eq!(rules::load(dir.path(),&key),(vec![],true),"the deleted rule does not come back");
 }

@@ -100,6 +100,7 @@ fn dirs_stamp()->Option<std::path::PathBuf>{
 fn main(){
     let args:Vec<String>=std::env::args().skip(1).collect();
     if args.first().map(String::as_str)==Some("statusline"){statusline(args.iter().any(|a|a=="--print"));return;}
+    if args.first().map(String::as_str)==Some("mcp-ask"){mcp_ask();return;}
     let provider=args.first().map(String::as_str).unwrap_or("");
     let host=args.get(1).map(String::as_str).unwrap_or("");
     let event=args.get(2).map(String::as_str);
@@ -121,4 +122,56 @@ fn main(){
         }
     }
     let _=io::stdout().write_all(neutral_output(provider,event).as_bytes());
+}
+
+// ---- Questions to the phone for runs started from the phone (MCP over stdio) ----------------
+// Headless Claude Code has no AskUserQuestion, so the agent gives phone runs this one tool:
+// `ask_user` sends one to four multiple-choice questions to the phone through the local agent
+// (the same path as AskUserQuestion prompts) and returns the answers. The session id comes from
+// the agent in PYGG_SYNC_ASK_SESSION; without it, or without an answer, the tool says so.
+fn ask_tool()->serde_json::Value{
+    let option=serde_json::json!({"type":"object","properties":{"label":{"type":"string","description":"Short choice, no commas (max 60 characters)"},"description":{"type":"string"}},"required":["label"]});
+    let question=serde_json::json!({"type":"object","properties":{"question":{"type":"string"},"header":{"type":"string","description":"Short tag (max 40 characters)"},"multiSelect":{"type":"boolean"},"options":{"type":"array","items":option,"minItems":2,"maxItems":6}},"required":["question","options"]});
+    serde_json::json!({"name":"ask_user","description":"Ask the user, who is away from the PC, one to four multiple-choice questions on their phone and wait for the answer (up to 5 minutes). Use this whenever you need the user to choose or confirm something.","inputSchema":{"type":"object","properties":{"questions":{"type":"array","items":question,"minItems":1,"maxItems":4}},"required":["questions"]}})
+}
+fn ask_phone(arguments:&serde_json::Value)->(bool,String){
+    let Some(session)=std::env::var("PYGG_SYNC_ASK_SESSION").ok().filter(|s|!s.is_empty()&&s.len()<=128)else{return (true,"Questions cannot reach the phone for this session.".into())};
+    let mut input=arguments.clone();
+    if let Some(qs)=input.get_mut("questions").and_then(|q|q.as_array_mut()){
+        for q in qs{if q.get("multiSelect").is_none(){q["multiSelect"]=serde_json::json!(false);}if q.get("header").is_none(){q["header"]=serde_json::json!("");}}
+    }
+    if pygg_sync_hook::questions_for_phone(&input).is_none(){
+        return (true,"Questions must be 1-4 questions with 2-6 options each; option labels up to 60 characters without commas, questions up to 200 characters, each question different.".into());
+    }
+    let now=SystemTime::now().duration_since(UNIX_EPOCH).map(|d|d.as_millis() as i64).unwrap_or(0);
+    let raw=serde_json::json!({"hook_event_name":"PermissionRequest","session_id":session,"cwd":std::env::current_dir().ok().map(|p|p.to_string_lossy().into_owned()),"tool_name":"AskUserQuestion","tool_input":input});
+    let Some(request)=permission_request("claude-code","terminal",&raw,now)else{return (true,"Questions cannot reach the phone right now.".into())};
+    match request_approval(&request){
+        Some((b,Some(answers))) if b=="allow"=>(false,format!("The user answered on their phone: {answers}")),
+        Some((b,_)) if b=="deny"=>(false,"The user declined to answer. Do not ask again; continue with your best judgement or stop and explain.".into()),
+        _=>(false,"No answer from the user's phone within 5 minutes. Continue with your best judgement or stop and explain what you need.".into()),
+    }
+}
+fn mcp_ask(){
+    let stdin=io::stdin();let mut out=io::stdout();
+    let mut line=String::new();
+    loop{
+        line.clear();
+        match io::BufRead::read_line(&mut stdin.lock(),&mut line){Ok(0)|Err(_)=>return,Ok(_)=>{}}
+        if line.len()>MAX_INPUT as usize{continue;}
+        let Ok(msg)=serde_json::from_str::<serde_json::Value>(line.trim())else{continue};
+        let Some(id)=msg.get("id").cloned()else{continue}; // notifications need no answer
+        let result=match msg["method"].as_str().unwrap_or(""){
+            "initialize"=>Ok(serde_json::json!({"protocolVersion":msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),"capabilities":{"tools":{}},"serverInfo":{"name":"pygg-sync","version":env!("CARGO_PKG_VERSION")}})),
+            "ping"=>Ok(serde_json::json!({})),
+            "tools/list"=>Ok(serde_json::json!({"tools":[ask_tool()]})),
+            "tools/call" if msg["params"]["name"]=="ask_user"=>{
+                let (error,text)=ask_phone(&msg["params"]["arguments"]);
+                Ok(serde_json::json!({"content":[{"type":"text","text":text}],"isError":error}))
+            }
+            _=>Err(serde_json::json!({"code":-32601,"message":"method not found"})),
+        };
+        let reply=match result{Ok(r)=>serde_json::json!({"jsonrpc":"2.0","id":id,"result":r}),Err(e)=>serde_json::json!({"jsonrpc":"2.0","id":id,"error":e})};
+        if writeln!(out,"{reply}").and_then(|_|out.flush()).is_err(){return}
+    }
 }

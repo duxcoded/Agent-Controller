@@ -57,7 +57,14 @@ pub fn forget_connection()->Result<()>{delete("device-connection")}
 pub fn forget_collector()->Result<()>{delete("local-collector")}
 /// End-to-end encryption secrets (docs/51): "keys" (this PC's X25519|Ed25519, hex) and
 /// "trust" (the MAC key protecting ~/.pygg-sync/e2ee.json, hex). Created once, never exported.
-fn e2ee_account(name:&str)->Result<String>{ensure!(matches!(name,"keys"|"trust"),"unknown e2ee secret");Ok(format!("e2ee-{name}"))}
+/// "anchor" and "rules": SHA-256 of the current trust state and rule list, so a deleted or
+/// restored older file is noticed (docs/51 section 10).
+fn e2ee_account(name:&str)->Result<String>{ensure!(matches!(name,"keys"|"trust"|"anchor"|"rules"),"unknown e2ee secret");Ok(format!("e2ee-{name}"))}
+/// Replace an anchor value (hex).
+pub fn set_e2ee_anchor(name:&str,value:&str)->Result<()>{
+    ensure!(supported()&&matches!(name,"anchor"|"rules")&&value.len()<=256&&value.bytes().all(|b|b.is_ascii_hexdigit()),"invalid anchor");
+    write(&e2ee_account(name)?,value)
+}
 pub fn e2ee_secret(name:&str)->Result<Option<String>>{
     let value=read(&e2ee_account(name)?)?;
     ensure!(value.as_deref().is_none_or(|v|v.len()<=256&&v.bytes().all(|b|b.is_ascii_hexdigit())),"invalid e2ee secret");

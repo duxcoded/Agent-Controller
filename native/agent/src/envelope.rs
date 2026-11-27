@@ -123,7 +123,10 @@ impl Sealer{
         if self.epoch==0||self.seq>=MAX_SEQ||self.since.elapsed()>=EPOCH_MAX_AGE{self.rekey(rt.new_epoch()?);}
         else if stored>self.epoch{self.rekey(stored);}
         self.seq+=1;
-        seal_heartbeat(rt.device(),self.epoch,self.seq,&self.key,&rt.wrap_targets(),rt.keys(),full)
+        // The phone checks this against its own clock: a relay replaying an old box cannot make
+        // the PC look live (docs/51 section 10).
+        let mut full=full.clone();full["sentAt"]=json!(crate::contract::now_ms());
+        seal_heartbeat(rt.device(),self.epoch,self.seq,&self.key,&rt.wrap_targets(),rt.keys(),&full)
     }
     fn rekey(&mut self,epoch:u64){self.epoch=epoch;self.key=pygg_sync_e2ee::content_key();self.seq=0;self.since=std::time::Instant::now();}
 }

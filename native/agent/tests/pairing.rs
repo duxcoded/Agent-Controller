@@ -117,3 +117,21 @@ fn the_shared_pairing_vector_is_accepted_by_the_pc(){
     assert_eq!(c.name,v["name"].as_str().unwrap());
     assert_eq!(c.fingerprint,v["phone_fingerprint"].as_str().unwrap());
 }
+
+#[test]
+fn a_deleted_or_older_trust_file_after_pairing_reads_as_tampered(){
+    use pygg_sync_agent::trust::{self,Loaded,State};
+    let dir=tempfile::tempdir().unwrap();let key=vec![5;32];
+    assert_eq!(trust::load(dir.path(),&key),Loaded::Missing,"never paired");
+    let first=State{epoch:1,required:true,phones:vec![]};
+    trust::save(dir.path(),&key,&first).unwrap();
+    let old=std::fs::read(trust::path(dir.path())).unwrap();
+    trust::save(dir.path(),&key,&State{epoch:2,..first.clone()}).unwrap();
+    assert!(matches!(trust::load(dir.path(),&key),Loaded::Ok(s) if s.epoch==2));
+    // Put an older valid copy back: refused.
+    std::fs::write(trust::path(dir.path()),&old).unwrap();
+    assert_eq!(trust::load(dir.path(),&key),Loaded::Tampered);
+    // Delete it: signatures stay required (tampered, not "never paired").
+    std::fs::remove_file(trust::path(dir.path())).unwrap();
+    assert_eq!(trust::load(dir.path(),&key),Loaded::Tampered);
+}

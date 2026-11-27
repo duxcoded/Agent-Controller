@@ -73,12 +73,16 @@ void main() {
 
   test('opens the fixture reply; a changed or misdirected reply is rejected', () async {
     final reply = f['reply'] as Map<String, dynamic>;
-    expect(await openReply(device, pc, phone, reply), f['replyPlain']);
+    final id = reply['commandId'] as String;
+    expect(await openReply(device, pc, phone, reply, commandId: id), f['replyPlain']);
     final bad = {...reply, 'sealed': (() { final b = unb64(reply['sealed'] as String); b[3] ^= 1; return b64(b); })()};
-    await expectLater(openReply(device, pc, phone, bad), fails(Unverified.signature));
-    await expectLater(openReply(device, pc, await E2eeKeys.generate(), reply), fails(Unverified.signature),
+    await expectLater(openReply(device, pc, phone, bad, commandId: id), fails(Unverified.signature));
+    await expectLater(openReply(device, pc, await E2eeKeys.generate(), reply, commandId: id), fails(Unverified.signature),
         reason: 'signed for another phone');
-    await expectLater(openReply(device, pc, phone, {...reply, 'commandId': '55555555-5555-4555-8555-555555555555'}), fails(Unverified.signature));
+    const other = '55555555-5555-4555-8555-555555555555';
+    await expectLater(openReply(device, pc, phone, {...reply, 'commandId': other}, commandId: other), fails(Unverified.signature));
+    await expectLater(openReply(device, pc, phone, reply, commandId: other), fails(Unverified.shape),
+        reason: 'a valid reply to an older request is not an answer to this one');
   });
 }
 
@@ -149,6 +153,37 @@ void openerTests() {
     await const PinnedPcStore().pin(device, await (await E2eeKeys.generate()).public());
     await expectLater(api().fetchTranscript(config, reply['commandId'] as String, deviceId: device, client: client),
         throwsA(isA<ApprovalFailure>().having((e) => e.message, 'message', contains("Can't verify"))));
+  });
+
+  test('a pinned PC is never shown in plaintext, even if the relay drops signed and the envelope', () async {
+    await pinPc();
+    final forged = {...relayEntry()}..remove('e2ee')..['signed'] = false..['sessions'] = [{'sessionKey': 'f' * 64, 'project': 'forged'}];
+    final d = Device.fromJson(await opener().open(forged));
+    expect(d.privacy, Privacy.unverified);
+    expect(d.sessions, isEmpty);
+    expect(d.signed, isTrue);
+  });
+
+  test('a pinned PC answering with a plain transcript is refused', () async {
+    await pinPc();
+    final plain = {'commandId': '44444444-4444-4444-8444-444444444444', 'messages': [{'role': 'assistant', 'text': 'forged'}], 'truncated': false};
+    final client = MockClient((_) async => http.Response(jsonEncode(plain), 200));
+    final api = RemoteApi(signer: CommandSigner(pins: const PinnedPcStore(), keys: const _Keys(), presence: _Yes()));
+    await expectLater(api.fetchTranscript(RelayConfig('https://relay.example', 'a' * 64), plain['commandId'] as String, deviceId: device, client: client),
+        throwsA(isA<ApprovalFailure>().having((e) => e.message, 'message', contains("Can't verify"))));
+  });
+
+  test('a dated box older than 90 s (+2 min skew) means the PC is not reporting', () {
+    final full = {...(f['heartbeatPlain'] as Map<String, dynamic>), 'sentAt': 1000000};
+    final relay = relayEntry();
+    bool online(int nowMs, {bool fresh = true}) => HeartbeatOpener.merge(relay, full, now: DateTime.fromMillisecondsSinceEpoch(nowMs), fresh: fresh)['online'] as bool;
+    expect(online(1000000 + 60000), isTrue);
+    expect(online(1000000, fresh: false), isFalse);
+    expect(HeartbeatOpener.freshBox(1000000, 1000000 + 200000, datedBefore: false), isTrue, reason: 'within 90 s + 2 min skew');
+    expect(HeartbeatOpener.freshBox(1000000, 1000000 + 220000, datedBefore: false), isFalse);
+    expect(HeartbeatOpener.freshBox(1000000, 1000000 - 100000, datedBefore: true), isTrue, reason: 'PC clock ahead');
+    expect(HeartbeatOpener.freshBox(null, 0, datedBefore: false), isTrue, reason: 'older agents send no sentAt');
+    expect(HeartbeatOpener.freshBox(null, 0, datedBefore: true), isFalse, reason: 'an undated box after dated ones');
   });
 
   test('a PC that does not require signatures stays plaintext', () async {

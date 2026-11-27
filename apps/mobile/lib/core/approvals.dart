@@ -203,7 +203,7 @@ class RemoteApi extends ApprovalApi {
   /// has not answered yet.
   Future<DiffResult?> fetchDiff(RelayConfig config,String commandId,{String? deviceId,http.Client? client})async{
     final (status,raw)=await _poll(config,'/v1/diffs/',commandId,client);
-    final body=await _unsealed(deviceId,status,raw);
+    final body=await _unsealed(deviceId,commandId,status,raw);
     if(status==404&&body['error']=='not_ready')return null;
     if(status==200&&body['file'] is String&&body['text'] is String){
       return DiffResult(file:body['file'] as String,text:body['text'] as String,truncated:body['truncated']==true);
@@ -220,7 +220,7 @@ class RemoteApi extends ApprovalApi {
   /// One poll of `GET /v1/transcripts/<commandId>`; null until the PC answers.
   Future<Transcript?> fetchTranscript(RelayConfig config,String commandId,{String? deviceId,http.Client? client})async{
     final (status,raw)=await _poll(config,'/v1/transcripts/',commandId,client);
-    final body=await _unsealed(deviceId,status,raw);
+    final body=await _unsealed(deviceId,commandId,status,raw);
     if(status==404&&body['error']=='not_ready')return null;
     if(status==200&&body['messages'] is List)return Transcript.tryParse(body)??(throw const ApprovalFailure('The conversation could not be read.'));
     if(status==410)throw const ApprovalFailure('This conversation request expired. Pull to reload.');
@@ -235,12 +235,16 @@ class RemoteApi extends ApprovalApi {
   /// A reply from a PC that seals what it sends (docs/51 step 4) is opened
   /// with this phone's keys after checking the pinned PC's signature. A reply
   /// that cannot be verified is never shown.
-  Future<Map<String,dynamic>> _unsealed(String? deviceId,int status,Map<String,dynamic> body)async{
-    if(status!=200||!body.containsKey('sealed'))return body;
+  Future<Map<String,dynamic>> _unsealed(String? deviceId,String commandId,int status,Map<String,dynamic> body)async{
+    if(status!=200)return body;
     final s=signer;
     final pin=s==null||deviceId==null?null:(await s.pins.all())[deviceId];
+    // A PC this phone paired with always seals its replies: a plain one came
+    // from somewhere else and is not shown.
+    if(pin!=null&&!body.containsKey('sealed'))throw const ApprovalFailure("Can't verify this PC's answer, so it is not shown.");
+    if(!body.containsKey('sealed'))return body;
     if(s==null||pin==null)throw const ApprovalFailure('This PC encrypts what it sends. Pair face to face with it to read it here.');
-    try{return await openReply(deviceId!,pin.keys.ed25519,await s.keys.loadOrCreate(),body);}
+    try{return await openReply(deviceId!,pin.keys.ed25519,await s.keys.loadOrCreate(),body,commandId:commandId);}
     on EnvelopeError{throw const ApprovalFailure("Can't verify this PC's answer, so it is not shown.");}
   }
 

@@ -102,9 +102,12 @@ Future<OpenedHeartbeat> openHeartbeat(String deviceId, List<int> pcEd25519, E2ee
 
 /// A chat or diff reply sealed to this phone: verify the PC's signature,
 /// then open it. The result is the old plaintext body.
-Future<Map<String, dynamic>> openReply(String deviceId, List<int> pcEd25519, E2eeKeys phone, Map<String, dynamic> v) async {
-  final commandId = v['commandId'];
-  final d = uuidBytes(deviceId), c = commandId is String ? uuidBytes(commandId) : null;
+/// [commandId] is the request this phone polled for: a reply sealed for
+/// another (older) request is refused even though it carries a valid
+/// signature.
+Future<Map<String, dynamic>> openReply(String deviceId, List<int> pcEd25519, E2eeKeys phone, Map<String, dynamic> v, {required String commandId}) async {
+  if (v['commandId'] != commandId) throw const EnvelopeError(Unverified.shape);
+  final d = uuidBytes(deviceId), c = uuidBytes(commandId);
   if (d == null || c == null) throw const EnvelopeError(Unverified.shape);
   final sealed = _b64(v['sealed']), sig = _b64(v['sig']);
   final me = (await phone.public()).ed25519;

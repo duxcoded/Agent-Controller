@@ -382,6 +382,15 @@ impl Runner{
         let mut command=tokio::process::Command::new(&claude);
         command.arg("-p").arg(prompt).args(["--output-format","stream-json","--verbose","--permission-mode","default"]);
         if let Some(r)=&resume{command.arg("--resume").arg(r);}
+        // Questions to the phone (headless Claude Code has no AskUserQuestion): our own MCP tool,
+        // tied to this session by id. A new session gets its id up front.
+        let session=resume.clone().unwrap_or_else(||uuid::Uuid::new_v4().to_string());
+        if resume.is_none(){command.arg("--session-id").arg(&session);}
+        if let Some(hook)=ask_server(){
+            let config=serde_json::json!({"mcpServers":{"pygg":{"type":"stdio","command":hook,"args":["mcp-ask"],"env":{"PYGG_SYNC_ASK_SESSION":session}}}});
+            command.arg("--mcp-config").arg(config.to_string()).args(["--allowedTools","mcp__pygg__ask_user"])
+                .arg("--append-system-prompt").arg(ASK_PROMPT).env("MCP_TOOL_TIMEOUT","330000");
+        }
         command.current_dir(&cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
         // Use the same credentials the user's interactive Claude Code uses: in `-p` mode an
         // ANTHROPIC_API_KEY in the environment would win over the user's Claude login even when
@@ -567,4 +576,12 @@ fn make_room(s:&mut State){
         let Some(o)=s.managed.values().filter(|e|!matches!(e.info.status.as_str(),"starting"|"running")&&!queued.contains(&e.info.managed_id)).min_by_key(|e|e.info.updated_at).map(|e|e.info.managed_id.clone())else{break};
         s.managed.remove(&o);
     }
+}
+
+/// Told to Claude on runs started from the phone.
+const ASK_PROMPT:&str="The user started this task from their phone and is away from the PC. When you need them to choose or confirm something, call the mcp__pygg__ask_user tool with multiple-choice questions instead of asking in your reply, then continue with their answer.";
+/// The hook binary next to the agent serves the ask_user MCP tool.
+fn ask_server()->Option<PathBuf>{
+    let name=if cfg!(windows){"pygg-sync-hook.exe"}else{"pygg-sync-hook"};
+    std::env::current_exe().ok()?.parent().map(|d|d.join(name)).filter(|p|p.is_file())
 }
