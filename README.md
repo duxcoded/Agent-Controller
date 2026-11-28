@@ -18,12 +18,7 @@
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[AI coding agents] --> PC[Your PC]
-    PC <-->|sealed messages| R[Relay]
-    R <-->|sealed messages| P[Paired phone]
-```
+<p align="center"><img src="docs/architecture.png" alt="How Pygg Sync works: agents on your PC report through hooks, the PC agent seals messages for your phones, the relay forwards sealed data, and your phone approves from anywhere" width="720"></p>
 
 The relay forwards sealed messages; only your paired devices can read them.
 ## Screenshots
