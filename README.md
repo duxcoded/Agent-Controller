@@ -38,7 +38,7 @@ The relay forwards sealed messages; only your paired devices can read them.
 2. **Run the relay** with Docker using the [self-hosting guide](docs/self-hosting.md).
 3. **Pair your phone** by scanning the QR code in the PC app. 
 
-Android is available today; iOS is coming. A paid managed Cloud with push notifications is coming.
+Android is available today; iOS is coming. A free managed Cloud with push notifications is coming.
 
 ## Supported agents
 
