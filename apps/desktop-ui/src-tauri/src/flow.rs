@@ -42,6 +42,12 @@ pub async fn setup_install(app:AppHandle)->Reply{
 pub async fn setup_uninstall(app:AppHandle,forget:bool)->Reply{
     tauri::async_runtime::spawn_blocking(move||{
         let _=app.state::<Supervisor>().stop();
+        // An agent this app did not start (sign-in autostart, the CLI) would keep running with the
+        // old collector secret and keep reporting; stop every one.
+        #[cfg(windows)]{
+            use std::os::windows::process::CommandExt;
+            let _=std::process::Command::new("taskkill").args(["/F","/IM","pygg-sync-agent.exe"]).creation_flags(0x08000000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        }
         if startup_supported(){let _=app.autolaunch().disable();}
         let dir=local::directory().map_err(|_|"Local data folder unavailable")?;
         let mut v=installer::uninstall(&home()?,&dir);

@@ -11,10 +11,22 @@
 ; the short gap. Phone-started Claude runs end with the agent (job object).
 Var PyggSyncAgentWasRunning
 
+Var PyggSyncAside
+
+; A `.old` copy from the previous update can still be running (a hook waiting for a phone answer
+; for up to 5 minutes), so it cannot be deleted; use the next free `.oldN` name instead of failing
+; with a "cannot write" dialog.
 !macro PYGG_SYNC_MOVE_ASIDE NAME
   Delete "$INSTDIR\runtime\${NAME}.old"
-  IfFileExists "$INSTDIR\runtime\${NAME}" 0 +2
-    Rename "$INSTDIR\runtime\${NAME}" "$INSTDIR\runtime\${NAME}.old"
+  Delete "$INSTDIR\runtime\${NAME}.old2"
+  Delete "$INSTDIR\runtime\${NAME}.old3"
+  IfFileExists "$INSTDIR\runtime\${NAME}" 0 +7
+    StrCpy $PyggSyncAside "$INSTDIR\runtime\${NAME}.old"
+    IfFileExists $PyggSyncAside 0 +2
+      StrCpy $PyggSyncAside "$INSTDIR\runtime\${NAME}.old2"
+    IfFileExists $PyggSyncAside 0 +2
+      StrCpy $PyggSyncAside "$INSTDIR\runtime\${NAME}.old3"
+    Rename "$INSTDIR\runtime\${NAME}" $PyggSyncAside
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
@@ -46,6 +58,8 @@ Var PyggSyncAgentWasRunning
   ; Best effort: succeeds once the old processes have exited, otherwise the
   ; leftovers are removed on the next update.
   Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old"
+  Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old2"
+  Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old3"
   Delete "$INSTDIR\runtime\pygg-sync-agent.exe.old"
   StrCmp $PyggSyncAgentWasRunning "1" 0 +2
     Exec '"$INSTDIR\runtime\pygg-sync-agent.exe" --spawn'
@@ -59,5 +73,7 @@ Var PyggSyncAgentWasRunning
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old"
+  Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old2"
+  Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old3"
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-agent.exe.old"
 !macroend

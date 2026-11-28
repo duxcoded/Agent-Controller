@@ -293,6 +293,13 @@ impl Runner{
     pub fn ack_results(&self,sent:&[CommandResult]){
         if let Ok(mut s)=self.state.lock(){s.results.retain(|r|!sent.iter().any(|x|x.command_id==r.command_id));}
     }
+    /// A command this PC could not open (e.g. expired): reported like a failed one.
+    pub fn refuse(&self,command_id:&str,error:&'static str){
+        if let Ok(mut s)=self.state.lock(){
+            if s.results.iter().any(|r|r.command_id==command_id){return;}
+            s.results.push(CommandResult{command_id:command_id.to_string(),ok:false,error:Some(error),managed_id:None});
+        }
+    }
     fn finish(&self,cmd:&Command,result:Result<Option<String>,&'static str>){
         if let Ok(mut s)=self.state.lock(){
             s.results.push(match result{

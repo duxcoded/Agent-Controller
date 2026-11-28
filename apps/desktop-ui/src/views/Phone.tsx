@@ -151,6 +151,9 @@ function TrustedPhones() {
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  // The QR could not include a one-time server login (offline, or too many codes in 5 minutes):
+  // only a phone already signed in to this server can use it.
+  const [noRelay, setNoRelay] = useState(false);
   const load = async () => { try { setSt(await api.e2eeStatus()); } catch (e) { setError((e as Error).message); } };
   useEffect(() => { void load(); }, []);
   useEffect(() => {
@@ -168,7 +171,7 @@ function TrustedPhones() {
     const timer = setInterval(async () => {
       setNowMs(Date.now());
       if (Date.now() > until - 2000) {
-        if (refreshes < 3) { setRefreshes(r => r + 1); void api.e2eeOffer().then(o => { setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); }).catch(() => setQr(null)); }
+        if (refreshes < 3) { setRefreshes(r => r + 1); void api.e2eeOffer().then(o => { setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); setNoRelay(o.relay === false); }).catch(() => setQr(null)); }
         else setQr(null);
         return;
       }
@@ -177,7 +180,7 @@ function TrustedPhones() {
     return () => clearInterval(timer);
   }, [qr]);
   const act = async (f: () => Promise<E2eeStatus>) => { setBusy(true); setError(null); setInfo(null); try { setSt(await f()); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
-  const showQr = async () => { setError(null); setInfo(null); setRefreshes(0); try { const o = await api.e2eeOffer(); setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); } catch (e) { setError((e as Error).message); } };
+  const showQr = async () => { setError(null); setInfo(null); setRefreshes(0); try { const o = await api.e2eeOffer(); setExpiresAt(Date.now() + 5 * 60_000); setQr(o.qr); setNoRelay(o.relay === false); } catch (e) { setError((e as Error).message); } };
   const left = Math.max(0, Math.round((expiresAt - nowMs) / 1000));
 
   return (
@@ -192,6 +195,7 @@ function TrustedPhones() {
       {info && <Note tone="ok">{info}</Note>}
       {st?.tampered && <Note tone="error">The trusted-phone list on this PC was changed outside Pygg Sync. Remote actions stay off until you start over and pair your phones again.
         <div style={{ marginTop: 8 }}><button className="button small danger" disabled={busy} onClick={() => act(api.e2eeReset)}>Start over</button></div></Note>}
+      {qr && noRelay && <Note tone="warn">This QR can't sign a new phone in to your server (the server didn't answer, or too many codes were made in the last 5 minutes). A phone already connected to this server can still scan it; for a new phone, wait a few minutes and show a new QR.</Note>}
       {qr && <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginTop: 12 }}>
         <div aria-label="Pairing QR code" style={{ width: 196, height: 196, background: '#fff', borderRadius: 8, padding: 6 }} dangerouslySetInnerHTML={{ __html: svg }} />
         <div style={{ flex: 1 }}>

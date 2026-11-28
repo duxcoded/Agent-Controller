@@ -122,7 +122,14 @@ async fn run()->Result<()>{
                                         Ok((pygg_sync_agent::signed::Inner::Command(c),phone))=>commands.push((c,Some(phone))),
                                         Ok((pygg_sync_agent::signed::Inner::Decide{approval_id,behavior,answers,approval_digest,remember},_))=>{approvals.resolve_signed(&approval_id,&behavior,answers,&approval_digest,remember);}
                                         Ok((pygg_sync_agent::signed::Inner::Away{on},_))=>approvals.set_away_signed(on,now_ms()),
-                                        Err(e)=>eprintln!("signed command refused: {e:?}"),
+                                        Err(e)=>{
+                                            eprintln!("signed command refused: {e:?}");
+                                            // Too old or too far ahead (the phone's clock is off): tell the phone
+                                            // instead of leaving the command on "delivered". Only the id is echoed.
+                                            if matches!(e,pygg_sync_agent::signed::Rejected::Expired){
+                                                if let Some(id)=v.get("commandId").and_then(|x|x.as_str()).filter(|x|uuid::Uuid::parse_str(x).is_ok()){runner.refuse(id,"expired");}
+                                            }
+                                        }
                                     }
                                 }else if !required{
                                     if let Ok(c)=serde_json::from_value::<pygg_sync_agent::control::Command>(v){commands.push((c,None));}
