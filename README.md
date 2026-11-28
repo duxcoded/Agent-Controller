@@ -7,8 +7,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 <p align="center">Follow and control the AI coding agents on your PC from your phone.</p>
-<p align="center"><a href="https://agent.deskhub.cloud">agent.deskhub.cloud</a>a></p>p>
-<p align="center"><img src="docs/screenshots/tablet-home.webp" alt="Pygg Sync on a tablet: 2 sessions running, nothing needs you" width="720"></p>p>
+<p align="center"><a href="https://agent.deskhub.cloud">agent.deskhub.cloud</a></p>
+<p align="center"><img src="docs/screenshots/tablet-home.webp" alt="Pygg Sync on a tablet: 2 sessions running, nothing needs you" width="720"></p>
 
 - 👀 **Stay in the loop:** see sessions, replies, projects and usage.
 - ✋ **Unblock work:** allow, deny or always allow permission prompts, and answer Claude's questions.
@@ -28,9 +28,9 @@ flowchart LR
 The relay forwards sealed messages; only your paired devices can read them.
 ## Screenshots
 
-<p align="center"><img src="docs/screenshots/desktop-home.webp" alt="Desktop app Home: 1 session needs you" width="720"></p>p>
-<p align="center"><img src="docs/screenshots/desktop-agents.webp" alt="Desktop app AI agents page" width="720"></p>p>
-<p align="center"><img src="docs/screenshots/desktop-remote.webp" alt="Desktop app Remote control page" width="720"></p>p>
+<p align="center"><img src="docs/screenshots/desktop-home.webp" alt="Desktop app Home: 1 session needs you" width="720"></p>
+<p align="center"><img src="docs/screenshots/desktop-agents.webp" alt="Desktop app AI agents page" width="720"></p>
+<p align="center"><img src="docs/screenshots/desktop-remote.webp" alt="Desktop app Remote control page" width="720"></p>
 
 ## Quick start
 
@@ -55,4 +55,3 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md). Pygg Sync's c
 ## Licence
 
 [MIT](LICENSE).
-
