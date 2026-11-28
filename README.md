@@ -28,9 +28,21 @@ flowchart LR
 The relay forwards sealed messages; only your paired devices can read them.
 ## Screenshots
 
+### Desktop
+
 <p align="center"><img src="docs/screenshots/desktop-home.webp" alt="Desktop app Home: 1 session needs you" width="720"></p>
 <p align="center"><img src="docs/screenshots/desktop-agents.webp" alt="Desktop app AI agents page" width="720"></p>
 <p align="center"><img src="docs/screenshots/desktop-remote.webp" alt="Desktop app Remote control page" width="720"></p>
+
+### Phone
+
+<p align="center"><img src="docs/screenshots/home.webp" alt="Phone app Home" width="240"> <img src="docs/screenshots/sessions.webp" alt="Phone app Sessions" width="240"> <img src="docs/screenshots/session.webp" alt="Phone app Session" width="240"></p>
+<p align="center"><img src="docs/screenshots/new-session.webp" alt="Phone app New session" width="240"> <img src="docs/screenshots/projects.webp" alt="Phone app Projects" width="240"> <img src="docs/screenshots/usage.webp" alt="Phone app Usage" width="240"></p>
+
+### Tablet
+
+<p align="center"><img src="docs/screenshots/landscape-home.webp" alt="Tablet app Home in landscape" width="720"></p>
+<p align="center"><img src="docs/screenshots/landscape-sessions.webp" alt="Tablet app Sessions in landscape" width="720"></p>
 
 ## Quick start
 
