@@ -75,7 +75,8 @@ async fn start_continue_and_stop_a_managed_session(){
     assert_eq!(m.session_key.as_deref(),Some(control::session_key(DEVICE,"fake-session-1").as_str()));
     assert!(m.last_message.starts_with("Done: create x"),"{}",m.last_message);
     assert!(!m.last_message.contains("abc123def456"),"reply is redacted");
-    assert!(runner.is_managed(&pygg_sync_agent::contract::sha(b"fake-session-1")));
+    // Finished: prompts the user answers at the PC in this session are no longer forced to the phone.
+    assert!(!runner.is_managed(&pygg_sync_agent::contract::sha(b"fake-session-1")));
     // The end of the turn is recorded for the monitored session list (idle, not waiting).
     let row=store.lock().unwrap().snapshot(pygg_sync_agent::contract::now_ms()).unwrap();
     assert_eq!(row[0].session_key,m.session_key.clone().unwrap());

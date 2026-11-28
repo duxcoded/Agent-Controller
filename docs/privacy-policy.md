@@ -11,7 +11,8 @@ Folder paths, session ids, full transcripts, files and your agents' credentials 
 - **From a PC paired with a phone:** a small routing record (session ids, states, times and agent types) plus an encrypted, signed package. Only the phones you paired can open the package. It holds project names, the PC's name, replies, permission prompts, folder names, usage and project status. The relay cannot read it.
 - **Chats and diffs** are sent only when you open them on your phone. They are encrypted for that phone, and the relay keeps them for at most 10 minutes.
 - **Commands from your phone** (approvals, runs, Away) are encrypted for your PC and signed by your phone.
-- **Accounts:** each PC and phone gets a random login token from the relay. No name, email or phone number is needed.
+- **Logins:** each PC and phone gets a random login token from the relay. No name, email or phone number is needed.
+- **Pygg Sync Cloud account:** you sign in with GitHub. We keep your GitHub user id, user name, avatar address, your public GitHub email if you made one public, and when you joined and last signed in. We ask GitHub for no permissions beyond your public profile, and we do not keep GitHub's access token. A sign-in cookie keeps you signed in to the dashboard for up to 30 days. Names you give your PCs in the dashboard are stored with your account.
 - **Notifications** (Pygg Sync Cloud): your phone's push token, so we can send notifications like "An agent is waiting for your approval". Notification texts never contain project names, commands or replies.
 - **Activity history** (kind of event, time, ids) is kept for 7 days.
 
@@ -25,6 +26,7 @@ Folder paths, session ids, full transcripts, files and your agents' credentials 
 - Disconnecting a PC deletes its login.
 - Uninstalling the apps deletes their local data and keys.
 - On Pygg Sync Cloud, data tied to a removed login is deleted within 7 days.
+- **Delete account** in the Cloud dashboard signs out every PC and phone of your account and deletes the account at once. You can also revoke Pygg Sync Cloud's access in your GitHub settings (Applications).
 
 ## Security
 - Pairing happens face to face, by scanning a QR on your PC.

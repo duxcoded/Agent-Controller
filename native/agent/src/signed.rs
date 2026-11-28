@@ -23,7 +23,9 @@ use std::sync::Mutex;
 pub const TYPES:&[&str]=&["start","prompt","stop","enqueue","cancel","move","pause","resume","diff","transcript","continue","decide","away"];
 /// Command lifetime the phone may ask for (COMMAND_TTL_MS) plus clock skew.
 pub const MAX_LIFETIME_MS:i64=120_000+30_000;
-const SKEW_MS:i64=30_000;
+/// How far in this PC's future a command may be created: the phone's own limit (120 s), so a
+/// phone whose clock runs ahead is not refused here after the phone accepted it.
+pub const SKEW_MS:i64=120_000;
 /// Commands created before the agent started (minus this) are refused, so a relay cannot
 /// replay an old signed command after a restart (the seen list lives in memory).
 const START_GRACE_MS:i64=120_000;
@@ -166,6 +168,12 @@ pub fn open(env:&Envelope,device:&str,keys:&Keys,trust:&State,agent_start:i64,no
     Ok(Opened{inner,phone_id:phone.id.clone()})
 }
 
+/// See [`Runtime::trusted_viewers`].
+pub fn viewers_on(state:&State,origin:&str)->Option<Vec<String>>{
+    if state.phones.is_empty(){return None;}
+    state.phones.iter().map(|p|p.login_on(origin).map(str::to_string)).collect()
+}
+
 /// The agent's end-to-end state: this PC's keys, the trusted phones (re-read when the desktop
 /// app changes them) and the command ids already acted on.
 pub struct Runtime{keys:Keys,mac:Vec<u8>,dir:std::path::PathBuf,device:String,started:i64,seen:Seen,
@@ -204,9 +212,11 @@ impl Runtime{
             crate::trust::save(&self.dir,&self.mac,&s)?;Ok(s.epoch)
         }).ok()
     }
-    /// Relay logins of the trusted phones, when every one of them has one.
-    pub fn trusted_viewers(&self)->Option<Vec<String>>{
-        match self.trust(){crate::trust::Loaded::Ok(s) if !s.phones.is_empty()=>s.phones.iter().map(|p|p.viewer_id.clone()).collect(),_=>None}
+    /// Relay logins of the trusted phones on the relay at `origin`, when every one of them has one
+    /// there. Otherwise None (no filter): a phone without a login on this relay (paired on another
+    /// relay or account, or before logins were recorded) must still see the PC to pair again.
+    pub fn trusted_viewers(&self,origin:&str)->Option<Vec<String>>{
+        match self.trust(){crate::trust::Loaded::Ok(s)=>viewers_on(&s,origin),_=>None}
     }
     /// (short id, X25519 key) of each trusted phone: who gets the heartbeat's content key.
     pub fn wrap_targets(&self)->Vec<(String,[u8;32])>{

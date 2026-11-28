@@ -13,7 +13,7 @@ test('viewer grants are one-time, expiring and revocable',()=>{
     const result=p.claim(second.code,2001);
     assert.equal(result.scope,'viewer');
     assert.equal(p.claim(second.code,2002),null);
-    assert.deepEqual(p.authenticate('Bearer '+result.token),{role:'viewer',id:result.viewerId});
+    assert.deepEqual(p.authenticate('Bearer '+result.token),{role:'viewer',id:result.viewerId,tenant:null});
     assert.ok(!JSON.stringify(p.list()).includes(result.token));
     assert.equal(p.revoke(result.viewerId),true);
     assert.equal(p.authenticate('Bearer '+result.token),null);

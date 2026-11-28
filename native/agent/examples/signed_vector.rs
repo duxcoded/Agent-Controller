@@ -11,7 +11,7 @@ fn main(){
         created_at:created,expires_at:created+300_000,provider:Some("claude-code".into()),remember:vec![],
         questions:Some(json!([{"question":"Which color?","header":"Color","multiSelect":false,"options":[{"label":"Blue","description":"calm"},{"label":"Red","description":""}]}]))};
     let digest=signed::approval_digest(&approval);
-    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"Galaxy F52".into(),x25519:to_hex(&phone.public().x25519),ed25519:to_hex(&phone.public().ed25519),added_at:0,viewer_id:None}]};
+    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"Galaxy F52".into(),x25519:to_hex(&phone.public().x25519),ed25519:to_hex(&phone.public().ed25519),added_at:0,viewer_id:None,viewer_origin:None}]};
     let mut out=vec![];
     for (id,kind,extra) in [
         ("6a1d2c3b-0000-4000-8000-00000000000a","start",json!({"workspaceId":"ws-site","prompt":"Run the tests"})),

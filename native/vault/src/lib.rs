@@ -5,7 +5,10 @@ use serde::{Deserialize,Serialize};
 
 #[derive(Serialize,Deserialize,Clone)]
 #[serde(deny_unknown_fields)]
-pub struct Connection{pub origin:String,pub token:String}
+pub struct Connection{pub origin:String,pub token:String,
+    /// The PC identity the token was issued for (absent in older saves). A different local identity
+    /// means the data folder was reset while this login stayed in the vault.
+    #[serde(default,skip_serializing_if="Option::is_none",rename="deviceId")]pub device_id:Option<String>}
 pub fn supported()->bool{cfg!(any(windows,target_os="macos",target_os="linux"))}
 pub fn valid_token(token:&str)->bool{token.len()==64&&token.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 #[cfg(any(windows,target_os="macos",target_os="linux"))]
@@ -70,10 +73,59 @@ pub fn e2ee_secret(name:&str)->Result<Option<String>>{
     ensure!(value.as_deref().is_none_or(|v|v.len()<=256&&v.bytes().all(|b|b.is_ascii_hexdigit())),"invalid e2ee secret");
     Ok(value)
 }
-/// Caller holds the agent instance lock, so two processes never create different values.
-pub fn ensure_e2ee_secret(name:&str,make:impl FnOnce()->String)->Result<String>{
+/// Read the secret, or create it once. The agent and the desktop app may both get here first, so
+/// creation runs under a lock file in `lock_dir` (the data folder), and whatever the vault holds
+/// afterwards is what both use.
+pub fn ensure_e2ee_secret(name:&str,lock_dir:&std::path::Path,make:impl FnOnce()->String)->Result<String>{
     ensure!(supported(),"OS vault not enabled on this platform");
-    if let Some(v)=e2ee_secret(name)?{return Ok(v);}
-    let v=make();ensure!(v.len()<=256&&v.bytes().all(|b|b.is_ascii_hexdigit()),"invalid e2ee secret");
-    write(&e2ee_account(name)?,&v)?;Ok(v)
+    let account=e2ee_account(name)?;
+    create_once(&lock_dir.join(format!("{account}.lock")),||e2ee_secret(name),|v|{
+        ensure!(v.len()<=256&&v.bytes().all(|b|b.is_ascii_hexdigit()),"invalid e2ee secret");write(&account,v)
+    },make)
+}
+/// Create-if-absent across processes: `read` first; if empty, take `lock` (a file created with
+/// create_new, so only one process holds it), read again, write `make()` only if still empty, and
+/// return what `read` then gives (never a value that lost a race).
+pub fn create_once(lock:&std::path::Path,read:impl Fn()->Result<Option<String>>,write:impl FnOnce(&str)->Result<()>,make:impl FnOnce()->String)->Result<String>{
+    if let Some(v)=read()?{return Ok(v);}
+    let mut held=false;
+    for _ in 0..500{
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(lock){
+            Ok(_)=>{held=true;break;}
+            Err(_)=>{
+                if let Some(v)=read()?{return Ok(v);}
+                // A lock left by a crashed process is taken over after 10 s.
+                if std::fs::metadata(lock).and_then(|m|m.modified()).ok().and_then(|t|t.elapsed().ok()).is_some_and(|e|e.as_secs()>=10){let _=std::fs::remove_file(lock);}
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+        }
+    }
+    ensure!(held,"vault secret busy");
+    let r=(||{
+        if let Some(v)=read()?{return Ok(v);}
+        write(&make())?;
+        read()?.ok_or_else(||anyhow::anyhow!("vault secret not stored"))
+    })();
+    let _=std::fs::remove_file(lock);r
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use std::sync::{Arc,Mutex};
+    #[test]
+    fn concurrent_creators_all_get_the_one_stored_value(){
+        let dir=std::env::temp_dir().join(format!("pygg-vault-test-{}",uuid::Uuid::new_v4().simple()));std::fs::create_dir_all(&dir).unwrap();
+        let lock=dir.join("e2ee-keys.lock");
+        let store:Arc<Mutex<Option<String>>>=Arc::default();let writes=Arc::new(Mutex::new(0));
+        let got:Vec<String>=(0..8).map(|i|{let (store,writes,lock)=(store.clone(),writes.clone(),lock.clone());std::thread::spawn(move||{
+            create_once(&lock,||{std::thread::sleep(std::time::Duration::from_millis(2));Ok(store.lock().unwrap().clone())},|v|{*writes.lock().unwrap()+=1;std::thread::sleep(std::time::Duration::from_millis(20));*store.lock().unwrap()=Some(v.to_string());Ok(())},||format!("{i:02x}")).unwrap()
+        })}).collect::<Vec<_>>().into_iter().map(|h|h.join().unwrap()).collect();
+        assert!(got.iter().all(|v|Some(v)==store.lock().unwrap().as_ref()),"{got:?}");
+        assert_eq!(*writes.lock().unwrap(),1,"created once");
+        assert!(!lock.exists(),"lock released");
+        // An existing value is used as is, even while another process holds the lock.
+        std::fs::write(&lock,b"").unwrap();
+        assert_eq!(create_once(&lock,||Ok(Some("aa".into())),|_|Ok(()),||"bb".into()).unwrap(),"aa");
+        let _=std::fs::remove_dir_all(&dir);
+    }
 }

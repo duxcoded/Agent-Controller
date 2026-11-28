@@ -25,8 +25,71 @@ fn a_scanned_qr_pairs_once_and_waits_for_the_click(){
     let mut state=State::default();
     pairing::trust(&mut state,&accepted,NOW).unwrap();
     assert!(state.required&&state.epoch==1&&state.phones.len()==1);
-    assert_eq!(pairing::trust(&mut state,&accepted,NOW),Err("already trusted"));
+    // The same phone again: still one entry, a new epoch.
+    pairing::trust(&mut state,&accepted,NOW).unwrap();
+    assert!(state.phones.len()==1&&state.epoch==2);
     assert!(p.candidates(NOW+3000).is_empty());
+}
+
+const RELAY:&str="https://relay.example.com";
+fn candidate(p:&Pairing,pc:&Keys,phone:&Keys,name:&str,viewer:Option<(&str,&str)>)->pairing::Candidate{
+    let c=p.receive(pc,&pairing::request(&pairing::scan(&p.offer(NOW)).unwrap(),phone,name).unwrap(),NOW).unwrap();
+    if let Some((v,o))=viewer{p.set_viewer(&c.id,v,o);}
+    p.confirm(&c.id,true,NOW).unwrap()
+}
+
+#[test]
+fn a_trusted_phone_pairing_again_takes_its_new_relay_login(){
+    let (pc,p)=setup();let phone=Keys::generate();let mut state=State::default();
+    let first=pairing::trust(&mut state,&candidate(&p,&pc,&phone,"Pixel 8",Some(("paired-old",RELAY))),NOW).unwrap();
+    assert_eq!((first.viewer_id.as_deref(),first.viewer_origin.as_deref()),(Some("paired-old"),Some(RELAY)));
+    // Signed out of the relay, signed in again: a new login pairs the same keys.
+    let again=pairing::trust(&mut state,&candidate(&p,&pc,&phone,"Pixel 8 Pro",Some(("paired-new",&format!("{RELAY}/")))),NOW+1).unwrap();
+    assert_eq!(state.phones.len(),1);
+    assert_eq!((again.id.as_str(),again.name.as_str(),again.viewer_id.as_deref(),again.viewer_origin.as_deref()),(first.id.as_str(),"Pixel 8 Pro",Some("paired-new"),Some(RELAY)));
+    assert_eq!(state.phones[0],again);assert_eq!(state.epoch,2);
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,RELAY),Some(vec!["paired-new".to_string()]));
+    // A request without a login (older relay) keeps the login it had.
+    pairing::trust(&mut state,&candidate(&p,&pc,&phone,"Pixel 8 Pro",None),NOW+2).unwrap();
+    assert_eq!((state.phones[0].viewer_id.as_deref(),state.epoch),(Some("paired-new"),3));
+}
+
+#[test]
+fn relay_logins_count_only_on_their_own_relay(){
+    let (pc,p)=setup();let mut state=State::default();
+    let a=pairing::trust(&mut state,&candidate(&p,&pc,&Keys::generate(),"A",Some(("paired-a",RELAY))),NOW).unwrap();
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,"https://RELAY.example.com:443/v1/devices/heartbeat"),Some(vec!["paired-a".to_string()]),"same origin in another spelling");
+    // Moved to another relay ("Use another code"): no filter, so every phone can find the PC and pair again.
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,"https://other.example.com"),None);
+    assert_eq!(pairing::sign_out_login(&a,"https://other.example.com"),None,"never sign out another relay's login");
+    assert_eq!(pairing::sign_out_login(&a,RELAY).as_deref(),Some("paired-a"));
+    // One phone without a login on this relay: no filter either.
+    let b=pairing::trust(&mut state,&candidate(&p,&pc,&Keys::generate(),"B",Some(("paired-b","https://other.example.com"))),NOW).unwrap();
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,RELAY),None);
+    pairing::trust(&mut state,&candidate(&p,&pc,&Keys::generate(),"B",Some(("paired-b2",RELAY))),NOW).unwrap();
+    assert!(pairing::forget(&mut state,&b.id));
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,RELAY).map(|v|v.len()),Some(2));
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&State::default(),RELAY),None);
+}
+
+#[test]
+fn a_trust_file_from_before_relay_origins_still_loads_and_its_logins_stay_unused(){
+    // Written by the previous version: viewerId without viewerOrigin, MAC over the exact text.
+    let dir=tempfile::tempdir().unwrap();let key=[5u8;32];let phone=Keys::generate().public();
+    let text=format!(r#"{{"epoch":3,"required":true,"phones":[{{"id":"p1","name":"Pixel 8","x25519":"{}","ed25519":"{}","addedAt":1,"viewerId":"paired-old"}}]}}"#,trust::to_hex(&phone.x25519),trust::to_hex(&phone.ed25519));
+    let tag=pygg_sync_e2ee::mac(&key,&frame("pygg-sync trust v1",&[text.as_bytes()]));
+    std::fs::write(trust::path(dir.path()),serde_json::to_vec(&serde_json::json!({"state":text,"tag":trust::to_hex(&tag)})).unwrap()).unwrap();
+    let Loaded::Ok(mut state)=trust::load(dir.path(),&key)else{panic!("old file must verify")};
+    assert_eq!((state.phones[0].viewer_id.as_deref(),state.phones[0].viewer_origin.as_deref()),(Some("paired-old"),None));
+    // Unknown relay: not sent as a filter, not signed out anywhere.
+    assert_eq!(pygg_sync_agent::signed::viewers_on(&state,RELAY),None);
+    assert_eq!(pairing::sign_out_login(&state.phones[0],RELAY),None);
+    // Loading again (anchor adopted on first load) still verifies; saving writes the new field only once set.
+    assert!(matches!(trust::load(dir.path(),&key),Loaded::Ok(_)));
+    state.phones[0].viewer_origin=Some(RELAY.into());state.epoch+=1;
+    trust::save(dir.path(),&key,&state).unwrap();
+    assert_eq!(trust::load(dir.path(),&key),Loaded::Ok(state.clone()));
+    assert!(std::fs::read_to_string(trust::path(dir.path())).unwrap().contains("viewerOrigin"));
 }
 
 #[test]

@@ -10,6 +10,7 @@
 /// 4. Nothing is trusted on the PC until the user clicks Add there.
 library;
 
+import '../relay_clock.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'e2ee.dart';
@@ -46,7 +47,7 @@ class PairOffer {
   final int expires;
 
   String get deviceId => uuidString(device);
-  bool expired({DateTime? now}) => (now ?? DateTime.now()).millisecondsSinceEpoch >= expires;
+  bool expired({DateTime? now}) => (now ?? RelayClock.now()).millisecondsSinceEpoch >= expires;
 
   /// `pygg-sync:pair:1:` + base64url(version | device 16 | x25519 32 |
   /// ed25519 32 | secret 32 | nonce 16 | expires i64be), or

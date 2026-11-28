@@ -1,3 +1,4 @@
+import 'relay_clock.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,7 @@ final devicesProvider = FutureProvider<List<Device>>((ref) async {
     ..headers['Authorization'] = 'Bearer ${config.token}';
   final decoded = await (() async {
     final response=await client.send(req);
+    RelayClock.observe(response.headers);
     if(response.statusCode==401)throw RelayUnauthorized(config);
     if(response.statusCode!=200)throw StateError('Relay returned ${response.statusCode}');
     const maxBytes=4*1024*1024;

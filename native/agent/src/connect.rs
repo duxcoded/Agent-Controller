@@ -55,6 +55,6 @@ pub async fn claim(code:&Code,device_id:&str)->Result<String>{
     let bytes=response.bytes().await?;ensure!(bytes.len()<=4096,"unexpected relay response");
     let g:Grant=serde_json::from_slice(&bytes).context("unexpected relay response")?;
     ensure!(g.scope=="device"&&g.device_id==device_id&&pygg_sync_vault::valid_token(&g.token),"unexpected relay response");
-    pygg_sync_vault::save(&pygg_sync_vault::Connection{origin:code.origin.clone(),token:g.token})?;
+    pygg_sync_vault::save(&pygg_sync_vault::Connection{origin:code.origin.clone(),token:g.token,device_id:Some(device_id.to_string())})?;
     Ok(code.origin.clone())
 }

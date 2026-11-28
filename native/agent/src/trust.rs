@@ -17,8 +17,18 @@ pub struct Phone{pub id:String,pub name:String,pub x25519:String,pub ed25519:Str
     /// The phone's relay login, when this PC created it through its "Add a phone" QR: removing
     /// the phone also signs it out of the relay.
     #[serde(default,skip_serializing_if="Option::is_none")]
-    pub viewer_id:Option<String>}
+    pub viewer_id:Option<String>,
+    /// The relay (origin, see [`origin`]) that login belongs to: logins are per relay. Absent in
+    /// files written before it was recorded; such a login counts as on no relay (never sent in
+    /// `viewers`, never signed out) until the phone pairs again.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub viewer_origin:Option<String>}
 impl Phone{
+    /// The phone's relay login on this relay origin, if it has one there.
+    pub fn login_on(&self,origin:&str)->Option<&str>{
+        let o=self.viewer_origin.as_deref().and_then(self::origin)?;
+        (Some(o)==self::origin(origin)).then_some(self.viewer_id.as_deref()).flatten()
+    }
     pub fn keys(&self)->Option<pygg_sync_e2ee::PublicKeys>{
         Some(pygg_sync_e2ee::PublicKeys{x25519:hex32(&self.x25519)?,ed25519:hex32(&self.ed25519)?})
     }
@@ -36,6 +46,12 @@ pub struct State{
 #[derive(Debug,PartialEq,Eq)]
 pub enum Loaded{Missing,Ok(State),Tampered}
 
+/// A relay origin in one canonical form (`https://host[:port]`, lowercase, no default port or
+/// trailing slash), so the vault's saved origin and the heartbeat URL compare equal.
+pub fn origin(url:&str)->Option<String>{
+    let u=reqwest::Url::parse(url).ok()?;
+    matches!(u.scheme(),"https"|"http").then(||u.origin().ascii_serialization()).filter(|o|o!="null")
+}
 pub fn path(dir:&Path)->PathBuf{dir.join("e2ee.json")}
 fn message(state_text:&str)->Vec<u8>{pygg_sync_e2ee::frame("pygg-sync trust v1",&[state_text.as_bytes()])}
 
@@ -105,10 +121,12 @@ pub fn hex(s:&str)->Option<Vec<u8>>{
 pub fn hex32(s:&str)->Option<[u8;32]>{hex(s)?.try_into().ok()}
 
 /// This PC's key pair and the trust MAC key, from the OS vault (created on first use).
-/// The caller holds the agent instance lock.
+/// Safe from the agent and the desktop app at once: creation is serialized by a lock file in the
+/// data folder, so both always end up with the same values.
 pub fn vault_secrets()->Result<(pygg_sync_e2ee::Keys,Vec<u8>)>{
-    let keys=pygg_sync_vault::ensure_e2ee_secret("keys",||to_hex(&pygg_sync_e2ee::Keys::generate().to_bytes()[..]))?;
-    let trust=pygg_sync_vault::ensure_e2ee_secret("trust",||to_hex(&pygg_sync_e2ee::random::<32>()))?;
+    let dir=crate::local::directory()?;
+    let keys=pygg_sync_vault::ensure_e2ee_secret("keys",&dir,||to_hex(&pygg_sync_e2ee::Keys::generate().to_bytes()[..]))?;
+    let trust=pygg_sync_vault::ensure_e2ee_secret("trust",&dir,||to_hex(&pygg_sync_e2ee::random::<32>()))?;
     let keys=pygg_sync_e2ee::Keys::from_bytes(&hex(&keys).context("vault keys")?).map_err(|_|anyhow::anyhow!("vault keys"))?;
     Ok((keys,hex(&trust).context("vault trust key")?))
 }

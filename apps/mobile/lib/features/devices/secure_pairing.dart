@@ -124,8 +124,8 @@ Future<void> openScannedFaceToFace(BuildContext context, WidgetRef ref, PairOffe
   }
   final invite = offer.relay, current = app.read(configProvider);
   if (current == null && invite == null) {
-    return explain("This is a PC's face-to-face code",
-        "It pairs this phone with one PC after the phone is connected. Connect to your relay first (with the relay's pairing QR or code), then open the PC and choose Pair face to face.");
+    return explain('This QR has no relay code',
+        "The PC could not get a one-time code from its relay, so this QR cannot connect a new phone. In Pygg Sync on the PC, open Phone and click Add a phone again. If the QR still has no code, check the PC's connection to its relay, or enter a relay code in Settings first.");
   }
   if (offer.expired()) return explain('This code has expired', 'Show a new QR on the PC and scan it again.');
   var justConnected = false;
@@ -157,10 +157,14 @@ Future<void> openScannedFaceToFace(BuildContext context, WidgetRef ref, PairOffe
     app.invalidate(devicesProvider);
     justConnected = true;
   }
-  // Wait until the relay lists this PC: a fresh connection loads its list
-  // first. On an existing connection one look at the list is enough.
+  // Look for the PC in this phone's list, for its name. A fresh connection
+  // loads its list first, so give it a few seconds. A PC that already trusts
+  // other phones is hidden from new ones until it trusts them too, so a PC
+  // missing from the list is still paired with: the QR carries its key, the
+  // fingerprints are compared on both screens, and the relay's mailbox answers
+  // 404 (shown on the review page) when the PC really is not on this relay.
   Device? pc;
-  final until = DateTime.now().add(justConnected ? const Duration(seconds: 15) : Duration.zero);
+  final until = DateTime.now().add(justConnected ? const Duration(seconds: 5) : Duration.zero);
   for (var first = true;; first = false) {
     if (!first) {
       await Future<void>.delayed(const Duration(milliseconds: 800));
@@ -177,13 +181,11 @@ Future<void> openScannedFaceToFace(BuildContext context, WidgetRef ref, PairOffe
     }
     if (pc != null || DateTime.now().isAfter(until) || app.read(configProvider) == null) break;
   }
-  if (pc == null) {
-    return explain('This PC is not on your relay', 'This phone is connected to a relay that does not list this PC. Check that Pygg Sync on the PC uses the same relay.');
-  }
-  if (offer.expired()) return explain('This code has expired', 'Show a new QR on ${pc.name} and scan it again.');
+  if (app.read(configProvider) == null) return;
+  final name = pc?.name ?? 'your PC';
+  if (offer.expired()) return explain('This code has expired', 'Show a new QR on $name and scan it again.');
   if (!nav.mounted) return;
-  final found = pc;
-  await nav.push(MaterialPageRoute<void>(builder: (_) => SecurePairPage(deviceId: found.id, deviceName: found.name, initialOffer: offer)));
+  await nav.push(MaterialPageRoute<void>(builder: (_) => SecurePairPage(deviceId: offer.deviceId, deviceName: name, initialOffer: offer)));
 }
 
 /// On Home: PCs that now only take signed commands while this phone has not
@@ -330,6 +332,30 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
       HapticFeedback.mediumImpact();
       if (mounted) setState(() => step = _Step.sent);
       _watch = Timer.periodic(const Duration(seconds: 2), (_) => ref.invalidate(devicesProvider));
+    } on PcNotOnRelay catch (e) {
+      // Same relay, other login (another account, or a login from before the
+      // PC moved into one): the QR's unused relay code signs this phone in to
+      // the PC's login, then the request goes again.
+      final invite = o.relay;
+      if (invite != null && !_switched && sameRelay(config.url, invite.origin) && mounted && await _askSwitch()) {
+        try {
+          final next = await ref.read(viewerClaimProvider)(invite.origin, invite.code);
+          await ref.read(sessionProvider).adopt(next);
+          ref.invalidate(devicesProvider);
+          _switched = true;
+          return await _send();
+        } on PairingException catch (p) {
+          if (mounted) setState(() {
+            step = _Step.review;
+            sendError = p.message;
+          });
+          return;
+        }
+      }
+      if (mounted) setState(() {
+        step = _Step.review;
+        sendError = e.message;
+      });
     } on ApprovalFailure catch (e) {
       if (mounted) setState(() {
         step = _Step.review;
@@ -343,6 +369,19 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
     }
   }
 
+  bool _switched = false;
+
+  Future<bool> _askSwitch() async => await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+            icon: const Icon(Icons.swap_horiz_rounded),
+            title: const Text("Use the PC's login?"),
+            content: const Text("This PC is on your relay, but under another login than this phone's (for example another Pygg Sync account). This QR can sign this phone in to the PC's login. PCs that only the current login sees will no longer show on this phone."),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Switch and send')),
+            ],
+          )) ==
+      true;
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -352,6 +391,7 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
       if (d.id == widget.deviceId) device = d;
     }
     final trusted = step == _Step.sent && device?.privacy == 'verified';
+    final pcName = device?.name ?? widget.deviceName;
     if (trusted && _watch != null) {
       _watch?.cancel();
       _watch = null;
@@ -380,9 +420,9 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
         else if (step == _Step.sent && trusted) ...[
           const Center(child: SyncMascot(MascotPose.success, size: 120)),
           const SizedBox(height: Gap.md),
-          Text('Paired with ${widget.deviceName}', style: t.headlineSmall),
+          Text('Paired with $pcName', style: t.headlineSmall),
           const SizedBox(height: Gap.sm),
-          Text('${widget.deviceName} trusts this phone now. What it sends is signed by its key, and approvals from here are signed by this phone.', style: t.bodyMedium),
+          Text('$pcName trusts this phone now. What it sends is signed by its key, and approvals from here are signed by this phone.', style: t.bodyMedium),
           const SizedBox(height: Gap.xl),
           FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
         ] else if (step == _Step.sent) ...[
@@ -392,7 +432,7 @@ class _SecurePairPageState extends ConsumerState<SecurePairPage> {
           const SizedBox(height: Gap.sm),
           _Print(label: 'This phone', value: phonePrint!),
           const SizedBox(height: Gap.md),
-          Text('Pygg Sync on ${widget.deviceName} asks whether to add "${validPhoneName(name.text)}". If it shows the same number, click "It matches, add". If not, click Decline.',
+          Text('Pygg Sync on $pcName asks whether to add "${validPhoneName(name.text)}". If it shows the same number, click "It matches, add". If not, click Decline.',
               style: t.bodyMedium),
           const SizedBox(height: Gap.sm),
           _Print(label: 'This PC\'s fingerprint', value: pcPrint!),

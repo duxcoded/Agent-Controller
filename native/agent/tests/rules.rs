@@ -120,3 +120,31 @@ fn an_older_rule_file_put_back_is_refused(){
     std::fs::write(rules::path(dir.path()),old).unwrap();
     assert_eq!(rules::load(dir.path(),&key),(vec![],true),"the deleted rule does not come back");
 }
+
+#[test]
+fn quoted_or_spaced_program_paths_get_no_rule(){
+    for never in [r#""C:\Program Files\nodejs\node.exe" x.js"#,r#""C:\Program Files\Git\bin\git.exe" status"#,r#"npm test -- --grep "a b""#,
+                  r"C:\Program Files\nodejs\node.exe x.js",r"C:\Program Files\x.exe"]{
+        assert_eq!(shell_prefix(never),None,"{never}");
+        assert!(matcher_for("Bash",never).is_none(),"{never}");
+    }
+    assert_eq!(shell_prefix("/usr/bin/git status").as_deref(),Some("/usr/bin/git status"),"a plain path still works");
+    // A normal rule still works.
+    let mut r=Rules::default();
+    assert!(r.add(&offer("Bash","npm test","s1",None),"session",1));
+    assert!(r.allows("codex","Bash","npm test","s1",None)&&r.allows("codex","Bash","npm test -- --watch","s1",None));
+    assert!(!r.allows("codex","Bash","npm publish","s1",None));
+}
+
+#[test]
+fn a_stored_rule_with_a_quote_never_matches(){
+    // Saved by an older version from `"C:\Program Files\nodejs\node.exe" x.js` (and its unquoted form).
+    let dir=tempfile::tempdir().unwrap();let key=vec![9;32];
+    let rule=|m:&str|rules::Rule{id:format!("r{}",m.len()),provider:"codex".into(),tool:"Bash".into(),matcher:m.into(),label:"x".into(),scope:"project".into(),target:"C:/w".into(),created_at:1,uses:0};
+    rules::save(dir.path(),&key,&[rule("shell:\"C:\\Program"),rule("shell:C:\\Program")]).unwrap();
+    let mut r=Rules::open(dir.path(),Some(key));
+    let w=Some(Path::new("C:/w"));
+    for cmd in [r#""C:\Program"#,r#""C:\Program Files\evil\evil.exe" x"#,r"C:\Program Files\evil\evil.exe x",r"C:\Program Files\evil\evil.exe"]{
+        assert!(!r.allows("codex","Bash",cmd,"s1",w),"{cmd}");
+    }
+}

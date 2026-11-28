@@ -29,7 +29,7 @@ test('device grants are one-time, expiring, UUID-bound and revocable',()=>{
     assert.equal(p.claim(second.code,randomUUID(),2002),null);
     const third=p.issue(3000);
     assert.deepEqual(p.claim(third.code,id,3001),{error:'device_exists'});
-    assert.deepEqual(p.authenticate('Bearer '+result.token),{role:'device',id});
+    assert.deepEqual(p.authenticate('Bearer '+result.token),{role:'device',id,tenant:null});
     assert.deepEqual([...p.allowed()].sort(),[staticId,id].sort());
     const dump=JSON.stringify(store.db.prepare('SELECT * FROM paired_devices').all())+JSON.stringify(store.db.prepare('SELECT * FROM device_grants').all());
     assert.ok(!dump.includes(result.token)&&!dump.includes(third.code));
@@ -72,7 +72,7 @@ test('schema v4 database migrates to the current schema keeping data',async t=>{
   old.close();
   const store=new RemoteStore(path);
   try{
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version,13);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version,14);
     assert.equal(store.db.prepare('SELECT count(*) AS n FROM paired_viewers').get().n,1);
     assert.equal(store.db.prepare('SELECT count(*) AS n FROM paired_devices').get().n,0);
   }finally{store.close();}

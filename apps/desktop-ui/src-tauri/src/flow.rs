@@ -62,8 +62,17 @@ pub async fn connect_code(code:String,serial:State<'_,crate::SetupState>)->Reply
     Ok(json!({"origin":origin}))
 }
 
+/// Disconnect: first ask the relay to delete this PC's login (DELETE /v1/devices/self), so a new
+/// code works later without the relay's administrator; then forget the token here whatever the
+/// answer (an older relay without that route, offline, or an already deleted login).
 #[tauri::command]
-pub fn disconnect()->Reply{
+pub async fn disconnect()->Reply{
+    if let Ok(Some(c))=pygg_sync_vault::connection(){
+        if let (Ok(mut url),Ok(client))=(pygg_sync_agent::relay::remote_endpoint(&c.origin),pygg_sync_agent::relay::client()){
+            url.set_path("/v1/devices/self");
+            let _=client.delete(url).bearer_auth(&c.token).timeout(std::time::Duration::from_secs(5)).send().await;
+        }
+    }
     pygg_sync_vault::forget_connection().map_err(|_|"Unable to remove the saved connection")?;
     Ok(json!(null))
 }

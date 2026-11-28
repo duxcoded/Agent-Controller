@@ -18,7 +18,7 @@ fn desktop(state:&State<'_,E2ee>)->Result<Arc<Desktop>,String>{
 #[tauri::command]
 pub fn e2ee_status(state:State<'_,E2ee>)->Reply{Ok(desktop(&state)?.status(now()))}
 #[tauri::command]
-pub async fn e2ee_offer(state:State<'_,E2ee>)->Reply{let d=desktop(&state)?;Ok(json!({"qr":d.offer(now()).await}))}
+pub async fn e2ee_offer(state:State<'_,E2ee>)->Reply{let d=desktop(&state)?;let (qr,relay)=d.offer(now()).await;Ok(json!({"qr":qr,"relay":relay}))}
 #[tauri::command]
 pub async fn e2ee_poll(state:State<'_,E2ee>)->Reply{
     let d=desktop(&state)?;

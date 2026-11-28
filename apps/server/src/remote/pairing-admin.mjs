@@ -31,11 +31,12 @@ try{
     console.log('Expires: '+new Date(grant.expiresAt).toISOString()+' · private, one-time device-write grant');
   }else if(action==='device-list'&&!id)result=devices.list();
   else if(action==='device-revoke'&&id)result={revoked:devices.revoke(id)};
-  else if(action==='device-cancel'&&!id)result={cancelled:devices.cancelPending()};
+  // Only the administrator's own (untenanted) codes; a hosted relay's accounts keep theirs.
+  else if(action==='device-cancel'&&!id)result={cancelled:devices.cancelPending(null)};
   else if(action==='issue'&&!id)result=pairing.issue();
   else if(action==='list'&&!id)result=pairing.list();
   else if(action==='revoke'&&id)result={revoked:pairing.revoke(id)};
-  else if(action==='cancel'&&!id)result={cancelled:pairing.cancelPending()};
+  else if(action==='cancel'&&!id)result={cancelled:pairing.cancelPending(null)};
   else throw Error('Use issue|qr HTTPS_ORIGIN|list|revoke ID|cancel|device HTTPS_ORIGIN|device-list|device-revoke DEVICE_ID|device-cancel');
   if(result!==undefined)console.log(JSON.stringify(result,null,2));
 }finally{store.close();}

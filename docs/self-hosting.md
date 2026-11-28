@@ -46,7 +46,7 @@ The relay keeps little: 7 days of activity, approvals for 5 minutes, chats and d
 ```sh
 docker compose pull && docker compose up -d     # newer image; the database migrates on start
 ```
-To roll back, set `PYGG_SYNC_VERSION` to the previous release and run `docker compose up -d`. A database already migrated by a newer version may not open in an older one, so take a backup before each upgrade.
+To roll back, set `PYGG_SYNC_VERSION` to the previous release and run `docker compose up -d`. A database already migrated by a newer version does not open in an older one (the relay stops with "unsupported schema"), so take a backup before each upgrade and restore it when you roll back.
 
 ## Notifications
 Push notifications are part of the hosted Pygg Sync Cloud. On a self-hosted relay, the phone app refreshes while it is open, and approvals wait until you open it (up to 5 minutes; after that the agent asks on the PC).

@@ -1,3 +1,4 @@
+import 'relay_clock.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -10,6 +11,12 @@ import 'e2ee/command_signer.dart';
 import 'e2ee/signed.dart' show approvalDigest;
 import 'e2ee/envelope.dart';
 import 'state.dart';
+
+/// The relay's pairing mailbox does not know the PC for this phone's login:
+/// another relay, another account on the same relay, or an old relay.
+class PcNotOnRelay extends ApprovalFailure {
+  const PcNotOnRelay():super('This PC is not on your relay, or the relay does not support secure pairing yet.');
+}
 
 class ApprovalFailure implements Exception {
   const ApprovalFailure(this.message,{this.gone=false});
@@ -25,7 +32,10 @@ class ApprovalFailure implements Exception {
 /// as the rest of the app: bearer token, no redirects, small bounded bodies,
 /// eight-second timeout.
 class ApprovalApi {
-  const ApprovalApi({this.signer});
+  const ApprovalApi({this.signer,this.offline});
+  /// True when this phone's last list shows [deviceId] offline: the relay
+  /// then answers remote_control_off, which would read as a setting.
+  final bool Function(String deviceId)? offline;
   /// Signs and seals commands for PCs this phone paired with face to face
   /// (docs/51 §4). Null keeps every request in today's plaintext form.
   final CommandSigner? signer;
@@ -43,8 +53,13 @@ class ApprovalApi {
   Future<String> _sendSigned(RelayConfig config,Map<String,Object> envelope,http.Client? client)async{
     final (status,res)=await _send(config,'POST','/v1/commands',envelope,client);
     if(status==202)return envelope['commandId'] as String;
-    throw ApprovalFailure(commandError(status,res));
+    throw ApprovalFailure(_error(envelope['deviceId'],status,res));
   }
+
+  String _error(Object? deviceId,int status,Map<String,dynamic> res)=>
+    res['error']=='remote_control_off'&&deviceId is String&&(offline?.call(deviceId)??false)
+      ?'This PC is offline. It gets nothing from this phone until Pygg Sync runs on it again.'
+      :commandError(status,res);
 
   static String commandError(int status,Map<String,dynamic> res)=>switch(res['error']){
     'e2ee_required'=>'This PC only accepts commands from a phone paired face to face. Open the PC page and choose Pair face to face.',
@@ -107,6 +122,7 @@ class ApprovalApi {
         ..body=jsonEncode(payload);
       return await (()async{
         final response=await c.send(req);
+        RelayClock.observe(response.headers);
         final bytes=BytesBuilder(copy:false);
         await for(final chunk in response.stream){
           if(bytes.length+chunk.length>8192)throw const ApprovalFailure('Unexpected response from the relay.');
@@ -125,7 +141,12 @@ class ApprovalApi {
   }
 }
 
-final approvalApiProvider=Provider<ApprovalApi>((ref)=>ApprovalApi(signer:ref.watch(commandSignerProvider)));
+final approvalApiProvider=Provider<ApprovalApi>((ref)=>ApprovalApi(signer:ref.watch(commandSignerProvider),offline:(id)=>_offline(ref,id)));
+
+bool _offline(Ref ref,String id){
+  for(final d in ref.read(devicesProvider).valueOrNull??const <Device>[]){if(d.id==id)return !d.online;}
+  return false;
+}
 
 /// Answers sent from this phone, by approvalId. Keeps the card in a
 /// "Sent — waiting for PC" state until the next relay snapshot drops it.
@@ -138,7 +159,7 @@ final pendingAwayProvider=StateProvider<Map<String,bool>>((_)=>const {});
 final pendingApprovalsProvider=Provider<List<(Device,Approval)>>((ref){
   if(ref.watch(configProvider)==null)return const [];
   final devices=ref.watch(devicesProvider).valueOrNull??const <Device>[];
-  final now=DateTime.now();
+  final now=RelayClock.now();
   final rows=[for(final d in devices) for(final a in d.approvals) if(!a.expired(now))(d,a)];
   rows.sort((x,y)=>x.$2.expiresAt.compareTo(y.$2.expiresAt));
   return rows;
@@ -162,12 +183,12 @@ class RemoteApi extends ApprovalApi {
   Future<void> pair(RelayConfig config,{required String deviceId,required String request,http.Client? client})async{
     final (status,_)=await _send(config,'POST','/v1/pair/$deviceId',{'request':request},client);
     if(status==202)return;
-    if(status==404)throw const ApprovalFailure('This PC is not on your relay, or the relay does not support secure pairing yet.');
+    if(status==404)throw const PcNotOnRelay();
     if(status==429)throw const ApprovalFailure('Too many pairing requests are waiting for this PC. Try again in a few minutes.');
     if(status==401||status==403)throw const ApprovalFailure('This phone is not allowed to pair. Reconnect it to your relay.');
     throw const ApprovalFailure('Could not send the pairing request. Check the connection and try again.');
   }
-  const RemoteApi({super.signer});
+  const RemoteApi({super.signer,super.offline});
 
   /// [agent]: claude-code (the default, not sent) or codex.
   Future<String> start(RelayConfig config,{required String deviceId,required String workspaceId,required String prompt,String agent='claude-code',String? commandId,http.Client? client})=>
@@ -261,6 +282,7 @@ class RemoteApi extends ApprovalApi {
         ..headers['Authorization']='Bearer ${config.token}';
       return await (()async{
         final response=await c.send(req);
+        RelayClock.observe(response.headers);
         final bytes=BytesBuilder(copy:false);
         await for(final chunk in response.stream){
           if(bytes.length+chunk.length>512*1024)throw const ApprovalFailure('The answer is larger than expected.');
@@ -283,11 +305,11 @@ class RemoteApi extends ApprovalApi {
     if(env!=null)return _sendSigned(config,env,client);
     final (status,res)=await _send(config,'POST','/v1/commands',body,client);
     if(status==202)return body['commandId'] as String;
-    throw ApprovalFailure(ApprovalApi.commandError(status,res));
+    throw ApprovalFailure(_error(body['deviceId'],status,res));
   }
 }
 
-final remoteApiProvider=Provider<RemoteApi>((ref)=>RemoteApi(signer:ref.watch(commandSignerProvider)));
+final remoteApiProvider=Provider<RemoteApi>((ref)=>RemoteApi(signer:ref.watch(commandSignerProvider),offline:(id)=>_offline(ref,id)));
 
 /// Commands sent from this phone that the relay has not listed yet, by id,
 /// so the UI can say "Sent" until the next snapshot shows their state.

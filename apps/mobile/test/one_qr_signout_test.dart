@@ -70,7 +70,7 @@ void main() {
       await const FlutterSecureStorage().write(key: 'pygg_e2ee_keys_v1', value: 'phone keys');
       await clearSignedOut(config, notice: signedOutGeneric);
       expect(await const ConnectionVault().restore(), isNull);
-      expect((await store.all()).keys, ['pc-2']);
+      expect((await store.all()).keys.toSet(), {'pc-1', 'pc-old', 'pc-2'}, reason: 'one PC removing this phone must not drop the others');
       expect(await const FlutterSecureStorage().read(key: 'pygg_e2ee_keys_v1'), 'phone keys', reason: 'the phone keeps its own keys');
       expect(await const FlutterSecureStorage().read(key: signedOutNoticeKey), signedOutGeneric);
     });

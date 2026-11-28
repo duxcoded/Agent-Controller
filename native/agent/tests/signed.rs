@@ -10,7 +10,7 @@ struct World{pc:Keys,phone:Keys,trust:State}
 fn world()->World{
     let pc=Keys::generate();let phone=Keys::generate();
     let p=phone.public();
-    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"Android phone".into(),x25519:to_hex(&p.x25519),ed25519:to_hex(&p.ed25519),added_at:0,viewer_id:None}]};
+    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"Android phone".into(),x25519:to_hex(&p.x25519),ed25519:to_hex(&p.ed25519),added_at:0,viewer_id:None,viewer_origin:None}]};
     World{pc,phone,trust}
 }
 fn env(w:&World,signer:&Keys,kind:&str,created:i64,expires:i64,inner_extra:Value)->Value{
@@ -72,6 +72,14 @@ fn stale_or_long_lived_commands_are_refused(){
 }
 
 #[test]
+fn a_phone_clock_ahead_by_up_to_120_s_is_accepted_like_the_phone_does(){
+    let w=world();let seen=Seen::default();let stop=json!({"managedId":"11111111-1111-4111-8111-111111111111"});
+    assert!(open(&w,&env(&w,&w.phone,"stop",NOW+100_000,NOW+100_000+119_000,stop.clone()),&seen).is_ok());
+    assert!(open(&w,&env(&w,&w.phone,"stop",NOW+signed::SKEW_MS,NOW+signed::SKEW_MS+1000,stop.clone()),&seen).is_ok());
+    assert_eq!(open(&w,&env(&w,&w.phone,"stop",NOW+signed::SKEW_MS+1,NOW+signed::SKEW_MS+1000,stop),&seen).err(),Some(Rejected::Expired));
+}
+
+#[test]
 fn the_inner_header_must_repeat_the_outer_one(){
     let w=world();let seen=Seen::default();
     let id=uuid::Uuid::new_v4().to_string();
@@ -114,7 +122,7 @@ fn the_shared_signed_vectors_are_accepted(){
     let v=&v["signed_v1"];let h=|s:&str|pygg_sync_agent::trust::hex(s).unwrap();
     let pc=Keys::from_bytes(&h(v["pc_secret_keys"].as_str().unwrap())).unwrap();
     let phone=Keys::from_bytes(&h(v["phone_secret_keys"].as_str().unwrap())).unwrap();
-    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"x".into(),x25519:to_hex(&phone.public().x25519),ed25519:to_hex(&phone.public().ed25519),added_at:0,viewer_id:None}]};
+    let trust=State{epoch:1,required:true,phones:vec![Phone{id:"p1".into(),name:"x".into(),x25519:to_hex(&phone.public().x25519),ed25519:to_hex(&phone.public().ed25519),added_at:0,viewer_id:None,viewer_origin:None}]};
     let a=&v["approval"];
     let approval=pygg_sync_agent::approvals::Approval{approval_id:a["approvalId"].as_str().unwrap().into(),session_key:a["sessionKey"].as_str().unwrap().into(),tool:a["tool"].as_str().unwrap().into(),
         summary:a["summary"].as_str().unwrap().into(),created_at:0,expires_at:0,questions:Some(a["questions"].clone()),provider:None,remember:vec![]};

@@ -14,6 +14,6 @@ pub fn save(input:Input)->Result<Value,String>{
     let origin=input.origin.trim();
     relay::remote_endpoint(origin).map_err(|_|"Enter a trusted HTTPS origin")?;
     if !vault::valid_token(&input.token){return Err("Device token must be 64 lowercase hex characters".into());}
-    vault::save(&Connection{origin:origin.into(),token:input.token}).map_err(|_|"Credential store write failed. Check Windows Credential Manager.")?;
+    vault::save(&Connection{origin:origin.into(),token:input.token,device_id:None}).map_err(|_|"Credential store write failed. Check Windows Credential Manager.")?;
     status()
 }

@@ -156,6 +156,28 @@ pub fn repo_root(path:&str)->String{
     }
     path.to_string()
 }
+/// For a linked git worktree (`.git` is a file `gitdir: <main>/.git/worktrees/<name>`), the main
+/// checkout, so its sessions carry the project's name rather than the worktree folder's
+/// (e.g. `.claude/worktrees/trusting-elbakyan-e6e16c`). Anything else, submodules included, is returned as is.
+pub fn main_checkout(root:&str)->String{
+    let dir=std::path::Path::new(root);
+    let marker=dir.join(".git");
+    if !marker.is_file(){return root.to_string();}
+    let Ok(meta)=std::fs::metadata(&marker) else{return root.to_string()};
+    if meta.len()>4096{return root.to_string();}
+    let Ok(text)=std::fs::read_to_string(&marker) else{return root.to_string()};
+    let Some(gitdir)=text.lines().next().and_then(|l|l.strip_prefix("gitdir:")).map(str::trim).filter(|g|!g.is_empty()) else{return root.to_string()};
+    let gitdir=std::path::Path::new(gitdir);
+    let gitdir=if gitdir.is_absolute(){gitdir.to_path_buf()}else{dir.join(gitdir)};
+    // <main>/.git/worktrees/<name>: two levels up is <main>/.git, whose parent is the main checkout.
+    let worktrees=gitdir.parent();
+    let dot_git=worktrees.and_then(|w|w.parent());
+    let is_worktree=worktrees.and_then(|w|w.file_name()).is_some_and(|n|n=="worktrees")&&dot_git.and_then(|g|g.file_name()).is_some_and(|n|n==".git");
+    match dot_git.and_then(|g|g.parent()).filter(|_|is_worktree){
+        Some(main) if !main.as_os_str().is_empty()=>main.to_string_lossy().into_owned(),
+        _=>root.to_string(),
+    }
+}
 /// Tool identifier only: `mcp__server__tool` becomes `mcp:server`; anything unexpected is dropped.
 pub fn tool_name(name:&str)->Option<String>{
     let name=match name.strip_prefix("mcp__"){Some(rest)=>format!("mcp:{}",rest.split("__").next()?),None=>name.to_string()};
@@ -306,9 +328,10 @@ pub fn normalize(provider:&str,host:&str,event:Option<&str>,raw:&Value,now:i64)-
     };
     if observed_at<0||observed_at>now.saturating_add(30000)||now.saturating_sub(observed_at)>=120000{return None;}
     let project=match provider{
-        "cursor"=>raw.get("workspace_roots").and_then(Value::as_array).and_then(|a|a.first()).and_then(Value::as_str).and_then(project_name),
+        "cursor"=>raw.get("workspace_roots").and_then(Value::as_array).and_then(|a|a.first()).and_then(Value::as_str).map(|r|main_checkout(&repo_root(&cursor_root(r)))).as_deref().and_then(project_name),
         // The repository's folder, not a subfolder the agent happened to `cd` into ("src", "views").
-        _=>text(raw,"cwd").map(repo_root).as_deref().and_then(project_name),
+        // A git worktree is named after its main checkout.
+        _=>text(raw,"cwd").map(|c|main_checkout(&repo_root(c))).as_deref().and_then(project_name),
     };
     let activity=if kind=="tool_activity"{text(raw,"tool_name").and_then(tool_name)}else{None};
     let workdir=match provider{
@@ -502,6 +525,7 @@ pub fn decision_output_for(provider:&str,behavior:&str,answers:Option<&Value>,to
         return match behavior{
             "allow"=>Some(serde_json::json!({"permission":"allow"}).to_string()),
             "deny"=>Some(serde_json::json!({"permission":"deny","user_message":"Denied from Pygg Sync on your phone.","agent_message":"The user denied this from their phone."}).to_string()),
+            "deny_timeout"=>Some(serde_json::json!({"permission":"deny","user_message":"No answer from your phone within 5 minutes.","agent_message":"Not run: no answer from the user's phone within 5 minutes."}).to_string()),
             _=>None,
         };
     }
@@ -522,6 +546,8 @@ pub fn decision_output_with(behavior:&str,answers:Option<&Value>,tool_input:Opti
         }
         ("allow",None)=>serde_json::json!({"behavior":"allow"}),
         ("deny",_)=>serde_json::json!({"behavior":"deny","message":"Denied from Pygg Sync on the user's phone."}),
+        // A run started from the phone has no dialog on the PC, so an unanswered prompt is refused.
+        ("deny_timeout",_)=>serde_json::json!({"behavior":"deny","message":"Not run: no answer from the user's phone within 5 minutes (Pygg Sync). Continue without it or stop and explain what you need."}),
         _=>return None,
     };
     Some(serde_json::json!({"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":decision}}).to_string())

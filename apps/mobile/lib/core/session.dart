@@ -5,7 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'activity.dart';
 import 'connection.dart';
-import 'e2ee/pinned_pcs.dart';
+import 'e2ee/pinned_pcs.dart' show pinnedPcsProvider;
 import 'models.dart';
 import 'push.dart';
 import 'state.dart';
@@ -20,9 +20,11 @@ const signedOutGeneric='Signed out by your server. Ask to be added again from th
 String signedOutFrom(String pc)=>'This phone was removed from $pc. Ask to be added again from Pygg Sync on $pc.';
 
 /// Signs this phone out of [config]'s relay after the relay refused its login:
-/// forgets the saved connection, the PCs paired through that relay and the
-/// cached state. The phone's own E2EE keys stay, so pairing again later shows
-/// the same phone fingerprint.
+/// forgets the saved connection and the cached state. The phone's own E2EE
+/// keys and its pinned PCs stay: one PC removing this phone must not drop the
+/// others (a pin only checks a PC's key; each PC's own list of trusted phones
+/// says whether it still takes commands from here, and Home asks to pair again
+/// with the ones that do not).
 Future<void> clearSignedOut(RelayConfig config,{FlutterSecureStorage storage=const FlutterSecureStorage(),required String notice})async{
   final vault=ConnectionVault(storage:storage);
   // Only the connection that was refused: never one saved after it.
@@ -30,7 +32,6 @@ Future<void> clearSignedOut(RelayConfig config,{FlutterSecureStorage storage=con
     final saved=await vault.restore();
     if(saved!=null&&saved.url==config.url&&saved.token==config.token)await vault.clear();
   }catch(_){}
-  try{await PinnedPcStore(storage:storage).forgetRelay(config.url);}catch(_){}
   try{await storage.delete(key:PushService.markerKey);}catch(_){}
   try{await storage.write(key:signedOutNoticeKey,value:notice);}catch(_){}
 }

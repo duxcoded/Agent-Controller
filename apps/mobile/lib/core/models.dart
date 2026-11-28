@@ -1,3 +1,4 @@
+import 'relay_clock.dart';
 import 'demo_names.dart';
 class Device {
   const Device({required this.id, required this.name, required this.online, required this.platform, required this.providers, this.lastSeen,this.inventory=const [],this.sessions=const [],this.collectorEnabled,this.quota,this.approvals=const [],this.away,this.remoteControl=false,this.workspaces=const [],this.managed=const [],this.commands=const [],this.quotas=const [],this.queues=const [],this.projects=const [],this.signed=false,this.trustedPhones,this.privacy='plain'});
@@ -130,7 +131,7 @@ class Approval {
       provider:v['provider'] is String&&RegExp(r'^[a-z0-9-]{1,32}$').hasMatch(v['provider'] as String)?v['provider'] as String:null,
       remember:questions!=null?const []:RememberOption.listFrom(v['remember']));
   }
-  Duration remaining([DateTime? now])=>expiresAt.difference(now??DateTime.now());
+  Duration remaining([DateTime? now])=>expiresAt.difference(now??RelayClock.now());
   bool expired([DateTime? now])=>remaining(now).isNegative;
 }
 
@@ -251,7 +252,7 @@ class ProviderQuota {
   static const providers={'claude-code','codex','cursor','kiro','gemini-cli','qoder','qwen-code','grok','kimi','droid','kilo-code','opencode'};
   String get label=>providerDisplayName(provider);
   /// Readings can be hours old (they stay on the relay for up to 6 h).
-  bool get recent{final age=DateTime.now().difference(observedAt);return age>=const Duration(seconds:-30)&&age<const Duration(minutes:15);}
+  bool get recent{final age=RelayClock.now().difference(observedAt);return age>=const Duration(seconds:-30)&&age<const Duration(minutes:15);}
   static ProviderQuota? tryParse(Object? v){
     if(v is! Map||!providers.contains(v['provider']))return null;
     final q=CodexQuota.tryParse(v);
@@ -513,7 +514,7 @@ class CodexQuota{
     if(windows.any((w)=>w==null))return null;
     return CodexQuota(DateTime.fromMillisecondsSinceEpoch(v['observedAt'] as int).toLocal(),allowed as bool?,windows.cast<QuotaWindow>());
   }
-  bool get fresh{final age=DateTime.now().difference(observedAt);return age>=const Duration(seconds:-30)&&age<const Duration(minutes:15);}
+  bool get fresh{final age=RelayClock.now().difference(observedAt);return age>=const Duration(seconds:-30)&&age<const Duration(minutes:15);}
 }
 
 /// Display name for an agent id, e.g. `claude-code` -> `Claude Code`.

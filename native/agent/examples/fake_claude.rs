@@ -4,7 +4,8 @@
 use std::io::Write;
 fn main(){
     let args:Vec<String>=std::env::args().skip(1).collect();
-    let prompt=args.iter().position(|a|a=="-p").and_then(|i|args.get(i+1)).cloned().unwrap_or_default();
+    // The prompt comes last, after `--` (control.rs), so a prompt starting with "-" stays text.
+    let prompt=args.iter().position(|a|a=="--").and_then(|i|args.get(i+1)).cloned().unwrap_or_default();
     let session=args.iter().position(|a|a=="--resume").and_then(|i|args.get(i+1)).cloned().unwrap_or_else(||"fake-session-1".into());
     let cwd=std::env::current_dir().map(|p|p.display().to_string()).unwrap_or_default();
     let mut out=std::io::stdout();

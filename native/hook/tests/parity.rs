@@ -144,3 +144,36 @@ fn projects_are_named_after_the_repository_not_a_subfolder(){
     let plain=tempfile::tempdir().unwrap();
     assert_eq!(pygg_sync_hook::repo_root(plain.path().to_str().unwrap()),plain.path().to_string_lossy());
 }
+
+#[test]
+fn worktree_sessions_are_named_after_the_main_checkout(){
+    // A real linked worktree, as `git worktree add` makes it (Claude Code, Codex and others use these).
+    let base=tempfile::tempdir().unwrap();
+    let main=base.path().join("MyProject");std::fs::create_dir(&main).unwrap();
+    let git=|args:&[&str],dir:&std::path::Path|std::process::Command::new("git").args(args).current_dir(dir).output();
+    let have_git=git(&["init","-q"],&main).is_ok_and(|o|o.status.success())
+        &&git(&["-c","user.email=t@e.st","-c","user.name=t","commit","-q","--allow-empty","-m","x"],&main).is_ok_and(|o|o.status.success());
+    let wt=main.join(".claude").join("worktrees").join("trusting-elbakyan-e6e16c");
+    if have_git&&git(&["worktree","add","-q",wt.to_str().unwrap()],&main).is_ok_and(|o|o.status.success()){
+        let sub=wt.join("apps");std::fs::create_dir_all(&sub).unwrap();
+        let raw=serde_json::json!({"hook_event_name":"PostToolUse","session_id":"s","cwd":sub.to_str().unwrap(),"tool_name":"Edit"});
+        let v=serde_json::to_value(normalize("claude-code","terminal",None,&raw,1767225600000).unwrap()).unwrap();
+        assert_eq!(v["project"].as_str(),Some("MyProject"));
+        assert_eq!(v["workdir"].as_str(),sub.to_str(),"workdir stays in the worktree");
+    }
+    // The same shape written by hand, with a relative gitdir (git also writes those).
+    let other=tempfile::tempdir().unwrap();
+    let repo=other.path().join("Repo");std::fs::create_dir_all(repo.join(".git").join("worktrees").join("feature")).unwrap();
+    let tree=other.path().join("feature");std::fs::create_dir(&tree).unwrap();
+    std::fs::write(tree.join(".git"),"gitdir: ../Repo/.git/worktrees/feature\n").unwrap();
+    assert_eq!(pygg_sync_hook::project_name(&pygg_sync_hook::main_checkout(tree.to_str().unwrap())).as_deref(),Some("Repo"));
+    // A submodule keeps its own name; a repository and a plain folder are unchanged.
+    let module=other.path().join("vendor-lib");std::fs::create_dir(&module).unwrap();
+    std::fs::write(module.join(".git"),"gitdir: ../Repo/.git/modules/vendor-lib\n").unwrap();
+    assert_eq!(pygg_sync_hook::main_checkout(module.to_str().unwrap()),module.to_string_lossy());
+    assert_eq!(pygg_sync_hook::main_checkout(repo.to_str().unwrap()),repo.to_string_lossy());
+    assert_eq!(pygg_sync_hook::main_checkout(other.path().to_str().unwrap()),other.path().to_string_lossy());
+    // Garbage in the .git file changes nothing.
+    let odd=other.path().join("odd");std::fs::create_dir(&odd).unwrap();std::fs::write(odd.join(".git"),"not a gitdir line").unwrap();
+    assert_eq!(pygg_sync_hook::main_checkout(odd.to_str().unwrap()),odd.to_string_lossy());
+}

@@ -63,9 +63,13 @@ fn compound(s:&str)->bool{["&&","||",";","|","`","$(","${",">","<","\n","\r","&"
 /// The command words a shell rule covers, or None when the command must always be asked.
 pub fn shell_prefix(command:&str)->Option<String>{
     let c=command.trim();
-    if c.is_empty()||compound(c)||c.ends_with('…')||c.contains("•••")||c.contains('\''){return None;}
+    // Quotes: the program may be a quoted path with spaces (`"C:\Program Files\…\node.exe"`),
+    // which splitting on whitespace would cut into a prefix covering other programs.
+    if c.is_empty()||compound(c)||c.ends_with('…')||c.contains("•••")||c.contains(['\'','"']){return None;}
     let words:Vec<&str>=c.split_whitespace().collect();
     let first=words[0];
+    // An unquoted path that may go on after a space (`C:\Program Files\x.exe`): unclear which program runs.
+    if first.contains(['/','\\'])&&words.get(1).is_some_and(|w|w.contains(['/','\\'])){return None;}
     let name=first.rsplit(['/','\\']).next().unwrap_or(first).to_ascii_lowercase();
     let name=name.strip_suffix(".exe").unwrap_or(&name).to_string();
     if RISKY.contains(&name.as_str())||first.contains('=')||first.starts_with('.'){return None;}
@@ -113,7 +117,8 @@ fn matches(rule:&Rule,provider:&str,tool:&str,summary:&str,session_key:&str,work
     };
     if !in_scope{return false;}
     match rule.matcher.split_once(':'){
-        Some(("shell",prefix))=>shell_prefix(summary).is_some()&&(summary.trim()==prefix||summary.trim().starts_with(&format!("{prefix} "))),
+        // A stored prefix with a quote (saved before quotes were refused) never matches.
+        Some(("shell",prefix))=>!prefix.contains(['\'','"'])&&shell_prefix(summary).is_some()&&(summary.trim()==prefix||summary.trim().starts_with(&format!("{prefix} "))),
         // Never sensitive files; inside the project, or inside the session's folder when known.
         Some(("files",_))=>!sensitive_path(summary)&&match rule.scope.as_str(){
             "project"=>file_inside(summary,Path::new(&rule.target)),

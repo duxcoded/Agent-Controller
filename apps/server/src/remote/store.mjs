@@ -1,5 +1,11 @@
 import {DatabaseSync} from 'node:sqlite';
 import {parseHeartbeat,validAnswers,COMMAND_TTL_MS} from '../../../../packages/protocol/src/index.mjs';
+import {RUN_AGENTS} from '../../../../packages/protocol/src/control.mjs';
+/** Activity kept per PC (7 days at most), so one busy PC never pushes out another's history. */
+export const ACTIVITY_PER_DEVICE=2000;
+/** Hard bound for the whole table, far above normal use. */
+const ACTIVITY_TOTAL=200000;
+const inList=ids=>ids.length?ids.map(()=>'?').join(','):'NULL';
 import {freshQuota} from '../../../../packages/protocol/src/quota.mjs';
 import {ageSessionSnapshot} from '../../../../packages/protocol/src/session-snapshot.mjs';
 /** No heartbeat for this long = the PC is offline (agents send one at least every 20 s). */
@@ -14,7 +20,7 @@ export class RemoteStore{
     try{
       this.db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
       const version=this.db.prepare('PRAGMA user_version').get().user_version;
-      if(![0,1,2,3,4,5,6,7,8,9,10,11,12,13].includes(version))throw Error('unsupported schema');
+      if(![0,1,2,3,4,5,6,7,8,9,10,11,12,13,14].includes(version))throw Error('unsupported schema');
       this.db.exec('BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS devices(device_id TEXT PRIMARY KEY,last_seen INTEGER NOT NULL,heartbeat TEXT NOT NULL); CREATE TABLE IF NOT EXISTS viewer_grants(hash TEXT PRIMARY KEY,issued_at INTEGER NOT NULL,expires_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS paired_viewers(id TEXT PRIMARY KEY,hash TEXT NOT NULL UNIQUE,created_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT NOT NULL,received_at INTEGER NOT NULL,payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS activity_device ON activity(device_id,id); CREATE TABLE IF NOT EXISTS push_registrations(viewer_id TEXT PRIMARY KEY,token TEXT NOT NULL UNIQUE,expires_at INTEGER NOT NULL,cursor INTEGER NOT NULL,next_attempt INTEGER NOT NULL,failures INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS device_grants(hash TEXT PRIMARY KEY,issued_at INTEGER NOT NULL,expires_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS paired_devices(device_id TEXT PRIMARY KEY,hash TEXT NOT NULL UNIQUE,created_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS approval_decisions(approval_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,behavior TEXT NOT NULL,decided_by TEXT NOT NULL,decided_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS device_away(device_id TEXT PRIMARY KEY,on_away INTEGER NOT NULL,changed_at INTEGER NOT NULL,changed_by TEXT NOT NULL); CREATE TABLE IF NOT EXISTS offline_notices(device_id TEXT PRIMARY KEY,last_seen INTEGER NOT NULL); COMMIT;');
       // v8: answers for AskUserQuestion decisions (JSON, only with behavior=allow).
       if(!this.db.prepare('PRAGMA table_info(approval_decisions)').all().some(c=>c.name==='answers'))this.db.exec('ALTER TABLE approval_decisions ADD COLUMN answers TEXT');
@@ -32,6 +38,14 @@ export class RemoteStore{
       if(!this.db.prepare('PRAGMA table_info(viewer_grants)').all().some(c=>c.name==='issued_by'))this.db.exec('ALTER TABLE viewer_grants ADD COLUMN issued_by TEXT');
       if(!this.db.prepare('PRAGMA table_info(paired_viewers)').all().some(c=>c.name==='issued_by'))this.db.exec('ALTER TABLE paired_viewers ADD COLUMN issued_by TEXT');
       this.db.exec('PRAGMA user_version=13;');
+      // v14: an optional tenant label on PC and phone logins (null on a self-hosted relay). A phone
+      // sees and commands only PCs with the same label; a hosted service sets it per account.
+      for(const t of ['device_grants','paired_devices','viewer_grants','paired_viewers'])if(!this.db.prepare(`PRAGMA table_info(${t})`).all().some(c=>c.name==='tenant'))this.db.exec(`ALTER TABLE ${t} ADD COLUMN tenant TEXT`);
+      this.db.exec('PRAGMA user_version=14;');
+      // Additive, no version change (an older v14 relay still opens the file):
+      // which code connected which PC (kept 1 hour), so a hosted dashboard can tell its own code
+      // was redeemed; when the history caps last dropped rows of a PC; and a time index.
+      this.db.exec('CREATE TABLE IF NOT EXISTS device_claims(hash TEXT PRIMARY KEY,device_id TEXT NOT NULL,claimed_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS activity_trims(device_id TEXT PRIMARY KEY,trimmed_until INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS activity_device_time ON activity(device_id,received_at);');
     }catch(e){this.db.close();throw e;}
   }
   save(heartbeat,now){
@@ -91,7 +105,15 @@ export class RemoteStore{
       this.db.prepare('DELETE FROM commands WHERE created_at<?').run(now-3600000);
       this.db.prepare('INSERT INTO devices VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen,heartbeat=excluded.heartbeat').run(v.deviceId,now,JSON.stringify(v));
       this.db.prepare('DELETE FROM activity WHERE received_at<?').run(now-7*86400000);
-      this.db.exec('DELETE FROM activity WHERE id IN (SELECT id FROM activity ORDER BY id DESC LIMIT -1 OFFSET 5000)');
+      // History caps. Rows they drop are recorded (newest dropped time per PC), so a reader can say
+      // when its period is incomplete; the 7-day age limit above is not a gap and is not recorded.
+      const trim=this.db.prepare('INSERT INTO activity_trims VALUES(?,?) ON CONFLICT(device_id) DO UPDATE SET trimmed_until=max(trimmed_until,excluded.trimmed_until)');
+      const perDevice='SELECT id FROM activity WHERE device_id=? ORDER BY id DESC LIMIT -1 OFFSET ?';
+      const dropped=this.db.prepare(`SELECT max(received_at) AS at FROM activity WHERE id IN (${perDevice})`).get(v.deviceId,ACTIVITY_PER_DEVICE).at;
+      if(dropped!=null){trim.run(v.deviceId,dropped);this.db.prepare(`DELETE FROM activity WHERE id IN (${perDevice})`).run(v.deviceId,ACTIVITY_PER_DEVICE);}
+      const overall='SELECT id FROM activity ORDER BY id DESC LIMIT -1 OFFSET ?';
+      const droppedAll=this.db.prepare(`SELECT device_id,max(received_at) AS at FROM activity WHERE id IN (${overall}) GROUP BY device_id`).all(ACTIVITY_TOTAL);
+      if(droppedAll.length){for(const r of droppedAll)trim.run(r.device_id,r.at);this.db.prepare(`DELETE FROM activity WHERE id IN (${overall})`).run(ACTIVITY_TOTAL);}
       this.db.exec('COMMIT');
     }catch(e){this.db.exec('ROLLBACK');throw e;}
   }
@@ -132,7 +154,7 @@ export class RemoteStore{
     if(c.type==='transcript'||c.type==='continue'){
       if(!last||now-last.lastSeen>=60000)return 'remote_control_off';
       const s=(last.heartbeat.sessions??[]).find(x=>x.sessionKey===c.sessionKey);
-      if(!s||s.provider!=='claude-code')return 'unknown_target';
+      if(!s||!RUN_AGENTS.includes(s.provider))return 'unknown_target';
       if(c.type==='continue'&&s.canContinue!==true)return last.heartbeat.remoteControl===true?'unknown_target':'remote_control_off';
     }else if(c.type==='diff'){
       if(!last||now-last.lastSeen>=60000)return 'remote_control_off';
@@ -303,7 +325,9 @@ export class RemoteStore{
   }
   activity(allowed,now,viewerId=null){
     const seen=new Map();const visible=id=>{if(!seen.has(id))seen.set(id,this.visibleTo(id,viewerId));return seen.get(id);};
-    return this.db.prepare('SELECT * FROM activity WHERE received_at>=? ORDER BY id DESC LIMIT 5000').all(now-7*86400000).filter(row=>allowed.has(row.device_id)&&visible(row.device_id)).slice(0,100).map(row=>({id:row.id,deviceId:row.device_id,receivedAt:row.received_at,...JSON.parse(row.payload)}));
+    // Only this phone's PCs, chosen in SQL: other tenants' rows never crowd them out.
+    const ids=[...allowed].filter(id=>visible(id));
+    return this.db.prepare(`SELECT * FROM activity WHERE received_at>=? AND device_id IN (${inList(ids)}) ORDER BY id DESC LIMIT 100`).all(now-7*86400000,...ids).map(row=>({id:row.id,deviceId:row.device_id,receivedAt:row.received_at,...JSON.parse(row.payload)}));
   }
   /** Step 5 tenancy: a PC that requires signatures and names its phones is visible only to them. */
   visibleTo(deviceId,viewerId){

@@ -1,3 +1,4 @@
+import '../relay_clock.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'envelope.dart';
@@ -26,7 +27,7 @@ const _hw = IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_de
 /// open; everything else comes from what the PC signed.
 class HeartbeatOpener {
   HeartbeatOpener({this.pins = const PinnedPcStore(), this.keys = const E2eeKeyStore(), this.storage = const FlutterSecureStorage(), DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+      : _now = now ?? RelayClock.now;
   final PinnedPcStore pins;
   final E2eeKeyStore keys;
   final FlutterSecureStorage storage;

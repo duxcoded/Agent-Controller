@@ -51,7 +51,7 @@ fn request_approval(request:&ApprovalRequest)->Option<(String,Option<serde_json:
     let (head,payload)=text.split_once("\r\n\r\n")?;
     if head.split_whitespace().nth(1)!=Some("200"){return None;}
     let value:serde_json::Value=serde_json::from_str(payload.trim()).ok()?;
-    let behavior=value.get("behavior")?.as_str().filter(|b|matches!(*b,"allow"|"deny"))?.to_string();
+    let behavior=value.get("behavior")?.as_str().filter(|b|matches!(*b,"allow"|"deny"|"deny_timeout"))?.to_string();
     Some((behavior,value.get("answers").cloned()))
 }
 fn publish(event:&Observation,now:i64){

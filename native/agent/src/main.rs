@@ -58,6 +58,16 @@ async fn run()->Result<()>{
     let dir=local::directory()?;
     let _lock=local::acquire_lock(&dir)?;
     let device=local::device_id(&dir)?;
+    // The data folder was reset but the vault kept the relay login of the old identity: the relay
+    // would refuse every heartbeat (device_mismatch) forever. Delete that login on the relay (best
+    // effort) and forget it, so the desktop app asks for a new connection code.
+    if let Ok(Some(c))=pygg_sync_vault::connection(){
+        if c.device_id.as_deref().is_some_and(|d|d!=device){
+            if let Ok(mut url)=relay::remote_endpoint(&c.origin){url.set_path("/v1/devices/self");let _=client.delete(url).bearer_auth(&c.token).timeout(Duration::from_secs(5)).send().await;}
+            let _=pygg_sync_vault::forget_connection();
+            eprintln!("this PC's identity changed since it connected; connect it again with a new code");
+        }
+    }
     let name=local::device_name();
     let store=Arc::new(Mutex::new(Store::open(&dir.join("native-sessions.sqlite"))?));
     let changed=Arc::new(Notify::new());
@@ -129,10 +139,12 @@ async fn run()->Result<()>{
                                 // Chat on request (read-only, conversation sharing must be on).
                                 if c.kind=="transcript"{
                                     let path=c.session_key.as_deref().and_then(|k|store.lock().ok()?.local(k)?.transcript_path);
-                                    if let (true,Some(path),Some(home))=(pygg_sync_agent::conversation::sharing(&dir),path,dirs::home_dir()){
-                                        if let Ok((messages,truncated))=pygg_sync_agent::conversation::read(std::path::Path::new(&path),&home){
-                                            if let Some(b)=reply(pygg_sync_agent::conversation::body(&c.command_id,&messages,truncated)){let _=pygg_sync_agent::conversation::upload(&client,url,token,&b).await;}
-                                        }
+                                    // Sharing on but no readable transcript (never recorded, moved or deleted): answer
+                                    // with an empty chat so the phone does not report "not shared from this PC".
+                                    if pygg_sync_agent::conversation::sharing(&dir){
+                                        let read=path.zip(dirs::home_dir()).and_then(|(path,home)|pygg_sync_agent::conversation::read(std::path::Path::new(&path),&home).ok());
+                                        let (messages,truncated)=read.unwrap_or_default();
+                                        if let Some(b)=reply(pygg_sync_agent::conversation::body(&c.command_id,&messages,truncated)){let _=pygg_sync_agent::conversation::upload(&client,url,token,&b).await;}
                                     }
                                     continue;
                                 }
@@ -293,7 +305,7 @@ async fn run()->Result<()>{
         let project_views=projects.as_ref().filter(|_|pygg_sync_agent::projects::sharing(&dir)).map(|p|p.views()).unwrap_or_default();
         let queues=if control.is_some(){runner.as_ref().map(|r|r.queues(now_ms())).unwrap_or_default()}else{vec![]};
         let trusted_phones:Vec<String>=e2ee.as_ref().filter(|e|e.required()).map(|e|e.trusted_ids()).unwrap_or_default();
-        let viewers:Option<Vec<String>>=e2ee.as_ref().filter(|e|e.required()).and_then(|e|e.trusted_viewers());
+        let viewers:Option<Vec<String>>=e2ee.as_ref().filter(|e|e.required()).and_then(|e|e.trusted_viewers(&url.origin().ascii_serialization()));
         let payload=Heartbeat{protocol:1,device_id:&device,name:&name,platform:local::platform(),providers:&providers,inventory:&inventory,sessions:&sessions,collector_enabled:enabled,quota:sample.as_ref(),quotas:&samples,approvals:&pending,away:approvals.report(),
             remote_control:runner.as_ref().map(|_|control.is_some()),workspaces:&workspaces,managed:&managed,command_results:&results,queues:&queues,projects:&project_views,
             signed:e2ee.as_ref().is_some_and(|e|e.required()).then_some(true),trusted_phones:e2ee.as_ref().is_some_and(|e|e.required()).then_some(trusted_phones.as_slice()),viewers:viewers.as_deref()};

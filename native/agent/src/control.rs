@@ -184,7 +184,7 @@ pub fn session_key_for(device:&str,agent:&str,session_id:&str)->String{
 }
 
 // ---------------------------------------------------------------- runner
-struct Entry{info:Managed,claude_session:Option<String>,cwd:PathBuf,stop:Option<oneshot::Sender<()>>,
+struct Entry{info:Managed,claude_session:Option<String>,cwd:PathBuf,stop:Option<oneshot::Sender<&'static str>>,
     /// Loaded at start as a run the previous agent left running (see with_store).
     cut_off:bool,
     /// Queue task this turn runs (task queue, M5).
@@ -222,12 +222,16 @@ impl Runner{
     /// Start the next queued task in every allowed folder whose queue is idle (called every ~2 s).
     pub fn tick(&self,now:i64){
         let config=self.config();
-        if !config.enabled{return;}
+        // Remote control turned off on the PC: nothing started from the phone keeps running.
+        if !config.enabled{self.stop_with("Stopped: Remote control was turned off on the PC.");return;}
         let Some(queue)=&self.queue else{return};
         for ws in &config.workspaces{
             let existing=self.state.lock().ok().and_then(|s|s.queue_sessions.get(&ws.id).cloned());
             let busy=existing.as_ref().is_some_and(|id|self.state.lock().is_ok_and(|s|s.managed.get(id).is_some_and(|e|matches!(e.info.status.as_str(),"starting"|"running"))));
             if busy{continue;}
+            // No free slot (every run is in progress): leave the task queued for a later tick.
+            let has_entry=existing.as_ref().is_some_and(|id|self.state.lock().is_ok_and(|s|s.managed.contains_key(id)));
+            if !has_entry&&self.state.lock().is_ok_and(|mut s|{make_room(&mut s);s.managed.len()>=MAX_MANAGED}){continue;}
             let Ok(Some(next))=queue.lock().map_err(|_|()).and_then(|mut q|q.take_next(&ws.id,now).map_err(|_|()))else{continue};
             let id=match existing.filter(|id|self.state.lock().is_ok_and(|s|s.managed.contains_key(id))){
                 Some(id)=>id,
@@ -259,9 +263,9 @@ impl Runner{
         self
     }
     fn observe_end(&self,id:&str,kind:&str){
-        let (Some(store),Some(session))=(&self.store,self.state.lock().ok().and_then(|s|s.managed.get(id).and_then(|e|e.claude_session.clone())))else{return};
+        let (Some(store),Some((session,agent)))=(&self.store,self.state.lock().ok().and_then(|s|s.managed.get(id).and_then(|e|e.claude_session.clone().map(|c|(c,e.info.agent.clone())))))else{return};
         let now=crate::contract::now_ms();
-        let event=|kind:&str,at:i64|crate::contract::Event{version:1,event_id:uuid::Uuid::new_v4().to_string(),provider:"claude-code".into(),host:"terminal".into(),
+        let event=|kind:&str,at:i64|crate::contract::Event{version:1,event_id:uuid::Uuid::new_v4().to_string(),provider:agent.clone(),host:"terminal".into(),
             native_session_hash:crate::contract::sha(session.as_bytes()),kind:kind.into(),observed_at:at,native_turn_hash:None,project:None,activity:None,workdir:None,check:None,session_id:None,transcript_path:None,last_reply:None};
         // The `claude -p` process has exited: the session is closed too, so an agent restart later
         // lists it as ended instead of "not confirmed".
@@ -269,7 +273,9 @@ impl Runner{
     }
     pub fn config(&self)->Config{load(&self.dir)}
     /// A hook event from a session this runner started (by `nativeSessionHash`).
-    pub fn is_managed(&self,native_session_hash:&str)->bool{self.state.lock().is_ok_and(|s|s.native_hashes.contains(native_session_hash))}
+    pub fn is_managed(&self,native_session_hash:&str)->bool{
+        self.state.lock().is_ok_and(|s|s.managed.values().any(|e|matches!(e.info.status.as_str(),"starting"|"running")&&e.claude_session.as_deref().is_some_and(|c|crate::contract::sha(c.as_bytes())==native_session_hash)))
+    }
     pub fn running(&self)->bool{self.state.lock().is_ok_and(|s|s.managed.values().any(|e|matches!(e.info.status.as_str(),"starting"|"running")))}
     /// Snapshot for the heartbeat; `waiting` = session keys with a prompt waiting for the phone.
     pub fn managed(&self,waiting:&HashSet<String>)->Vec<Managed>{
@@ -308,7 +314,7 @@ impl Runner{
     }
     fn run(&self,cmd:&Command,now:i64)->Result<Option<String>,&'static str>{
         let config=self.config();
-        if !config.enabled{return Err("disabled");}
+        if !config.enabled&&cmd.kind!="stop"{return Err("disabled");}
         if now>cmd.expires_at{return Err("expired");}
         match cmd.kind.as_str(){
             "start"=>{
@@ -319,12 +325,9 @@ impl Runner{
                 let id=uuid::Uuid::new_v4().to_string();
                 {
                     let mut s=self.state.lock().map_err(|_|"failed")?;
-                    if s.managed.len()>=MAX_MANAGED{
-                        // Make room by forgetting the oldest finished session; never a running one.
-                        let queued:HashSet<String>=s.queue_sessions.values().cloned().collect();
-                        let oldest=s.managed.values().filter(|e|!matches!(e.info.status.as_str(),"starting"|"running")&&!queued.contains(&e.info.managed_id)).min_by_key(|e|e.info.updated_at).map(|e|e.info.managed_id.clone());
-                        match oldest{Some(o)=>{s.managed.remove(&o);},None=>return Err("limit")}
-                    }
+                    // Make room by forgetting the oldest finished sessions; never a running one.
+                    make_room(&mut s);
+                    if s.managed.len()>=MAX_MANAGED{return Err("limit");}
                     s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws.id.clone(),session_key:None,status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now,agent:agent.clone()},claude_session:None,cwd:ws.path.clone(),stop:None,task:None,cut_off:false});
                 }
                 self.spawn_turn(&id,prompt,None)?;Ok(Some(id))
@@ -337,7 +340,8 @@ impl Runner{
                     let e=s.managed.get_mut(&id).ok_or("unknown_session")?;
                     if matches!(e.info.status.as_str(),"starting"|"running"){return Err("busy");}
                     // The folder must still be allowed.
-                    if !config.workspaces.iter().any(|w|w.id==e.info.workspace_id&&w.path==e.cwd){return Err("unknown_workspace");}
+                    let allowed=allowed_folder(&config,&e.cwd).is_some()||(e.info.workspace_id=="ws-any"&&config.continue_any);
+                    if !allowed{return Err("unknown_workspace");}
                     e.info.status="starting".into();e.info.activity=None;e.info.updated_at=now;
                     e.claude_session.clone()
                 };
@@ -347,7 +351,7 @@ impl Runner{
                 let id=cmd.managed_id.clone().ok_or("unknown_session")?;
                 let mut s=self.state.lock().map_err(|_|"failed")?;
                 let e=s.managed.get_mut(&id).ok_or("unknown_session")?;
-                if let Some(tx)=e.stop.take(){let _=tx.send(());}
+                if let Some(tx)=e.stop.take(){let _=tx.send("Stopped from the phone.");}
                 Ok(Some(id))
             }
             "continue"=>{
@@ -376,11 +380,8 @@ impl Runner{
                     None=>{
                         let id=uuid::Uuid::new_v4().to_string();
                         let mut s=self.state.lock().map_err(|_|"failed")?;
-                        if s.managed.len()>=MAX_MANAGED{
-                            let queued:HashSet<String>=s.queue_sessions.values().cloned().collect();
-                            let oldest=s.managed.values().filter(|e|!matches!(e.info.status.as_str(),"starting"|"running")&&!queued.contains(&e.info.managed_id)).min_by_key(|e|e.info.updated_at).map(|e|e.info.managed_id.clone());
-                            match oldest{Some(o)=>{s.managed.remove(&o);},None=>return Err("limit")}
-                        }
+                        make_room(&mut s);
+                        if s.managed.len()>=MAX_MANAGED{return Err("limit");}
                         s.native_hashes.insert(crate::contract::sha(session.as_bytes()));
                         s.managed.insert(id.clone(),Entry{info:Managed{managed_id:id.clone(),workspace_id:ws,session_key:Some(key.to_string()),status:"starting".into(),activity:None,last_message:String::new(),started_at:now,updated_at:now,agent:local.provider.clone()},claude_session:Some(session.clone()),cwd:std::path::PathBuf::from(&dir),stop:None,task:None,cut_off:false});
                         id
@@ -417,7 +418,7 @@ impl Runner{
         if agent=="codex"{return self.spawn_codex(id,prompt,resume,&cwd);}
         let claude=self.claude.clone().ok_or("failed")?;
         let mut command=tokio::process::Command::new(&claude);
-        command.arg("-p").arg(prompt).args(["--output-format","stream-json","--verbose","--permission-mode","default"]);
+        command.arg("-p").args(["--output-format","stream-json","--verbose","--permission-mode","default"]);
         if let Some(r)=&resume{command.arg("--resume").arg(r);}
         // Questions to the phone (headless Claude Code has no AskUserQuestion): our own MCP tool,
         // tied to this session by id. A new session gets its id up front.
@@ -433,6 +434,8 @@ impl Runner{
         // ANTHROPIC_API_KEY in the environment would win over the user's Claude login even when
         // the user never approved that key in Claude Code.
         if !use_env_api_key(){command.env_remove("ANTHROPIC_API_KEY");}
+        // Last, after `--`: a prompt that starts with "-" is text, not an option.
+        command.arg("--").arg(prompt);
         #[cfg(windows)]{command.creation_flags(0x08000000);} // CREATE_NO_WINDOW
         self.run_child(id,command,parse_line,"Claude Code")
     }
@@ -445,7 +448,7 @@ impl Runner{
         if resume.is_some(){command.arg("resume");}
         command.args(["--json","--skip-git-repo-check","-c","sandbox_mode=\"workspace-write\""]);
         if let Some(r)=&resume{command.arg(r);}
-        command.arg(prompt);
+        command.arg("--").arg(prompt);
         command.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
         for (key,_) in std::env::vars_os(){if key.to_string_lossy().starts_with("PYGG_SYNC_"){command.env_remove(key);}}
         #[cfg(windows)]{command.creation_flags(0x08000000);}
@@ -478,9 +481,10 @@ impl Runner{
                 }
                 result.map(|(t,e):(String,bool)|(t,e,limited))
             };
+            let mut why="Stopped after the 2-hour limit for one turn.";
             let outcome=tokio::select!{
                 r=tokio::time::timeout(TURN_LIMIT,reader)=>r.ok(),
-                _=stop_rx=>None,
+                r=stop_rx=>{if let Ok(r)=r{why=r;}None},
             };
             let stopped=outcome.is_none();
             if stopped{kill_tree(&mut child).await;}
@@ -490,7 +494,7 @@ impl Runner{
                 match &outcome{
                     Some(Some((text,error,_)))=>{if !text.is_empty(){m.last_message=phone_text(text);}m.status=if *error{"failed".into()}else{"idle".into()};}
                     Some(None)=>m.status=if status.is_some_and(|s|s.success()){"idle".into()}else{"failed".into()},
-                    None=>{m.status="interrupted".into();m.last_message="Stopped from the phone.".into();}
+                    None=>{m.status="interrupted".into();m.last_message=why.into();}
                 }
             });
             if let Ok(mut s)=runner.state.lock(){if let Some(e)=s.managed.get_mut(&id){e.stop=None;}}
@@ -525,8 +529,9 @@ impl Runner{
         if let Ok(mut s)=self.state.lock(){if let Some(e)=s.managed.get_mut(id){f(&mut e.info);e.info.updated_at=crate::contract::now_ms();}}
     }
     /// Agent shutting down: do not leave Claude running without its supervisor.
-    pub fn stop_all(&self){
-        if let Ok(mut s)=self.state.lock(){for e in s.managed.values_mut(){if let Some(tx)=e.stop.take(){let _=tx.send(());}}}
+    pub fn stop_all(&self){self.stop_with("Stopped: the Pygg Sync agent on the PC closed.");}
+    fn stop_with(&self,why:&'static str){
+        if let Ok(mut s)=self.state.lock(){for e in s.managed.values_mut(){if let Some(tx)=e.stop.take(){let _=tx.send(why);}}}
     }
 }
 /// Keep ANTHROPIC_API_KEY for managed runs only when Claude Code itself would use it

@@ -65,14 +65,6 @@ class PinnedPcStore {
     await _save(m);
   }
 
-  /// After this phone was signed out of [relay]: drop the PCs paired through
-  /// it (and older pins that did not record a relay, which came from the
-  /// only relay this phone used). Pins for other relays stay.
-  Future<void> forgetRelay(String relay) async {
-    final m = await all()..removeWhere((_, p) => p.relay == null || p.relay == relay);
-    await _save(m);
-  }
-
   Future<void> _save(Map<String, PinnedPc> m) =>
       storage.write(key: _key, value: jsonEncode({for (final p in m.values) p.deviceId: p.toJson()}), iOptions: _ios);
 }

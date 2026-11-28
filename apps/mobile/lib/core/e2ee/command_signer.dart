@@ -1,3 +1,4 @@
+import '../relay_clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import '../models.dart';
@@ -61,7 +62,7 @@ class PresenceNotConfirmed implements Exception {
 /// plaintext requests.
 class CommandSigner {
   CommandSigner({required this.pins, required this.keys, required this.presence, int Function()? now, this.distrusts})
-      : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch);
+      : _now = now ?? RelayClock.nowMs;
   /// True when the PC's own list says it no longer trusts this phone.
   final Future<bool> Function(String deviceId)? distrusts;
   final PinnedPcStore pins;

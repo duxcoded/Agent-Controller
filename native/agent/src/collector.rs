@@ -104,21 +104,29 @@ async fn approval(State(state):State<Collector>,headers:HeaderMap,body:Bytes)->R
         return reply(StatusCode::OK,json!({"behavior":"allow"}));
     }
     let offer=crate::rules::matcher_for(&request.tool,&request.summary).map(|(matcher,label)|crate::rules::Offer{provider:provider.clone(),tool:request.tool.clone(),matcher,label,session_key:key.clone(),project:workdir.clone()});
+    let tool=request.tool.clone();
     let requested=if managed{state.approvals.request_forced(key,request.tool,request.summary,request.questions,now)}else{state.approvals.request_with(key,request.tool,request.summary,request.questions,now)};
     if let Some((t,_))=&requested{state.approvals.set_provider(&t.id(),&provider);if let Some(o)=offer{state.approvals.set_offer(&t.id(),o);}}
     let Some((_ticket,rx))=requested else{return if managed{reply(StatusCode::OK,json!({"behavior":"deny"}))}else{StatusCode::NO_CONTENT.into_response()}};
     // Mark the session as waiting so the phone and push show it right away.
-    let store=state.store.clone();let device=state.device.clone();
+    let store=state.store.clone();let device=state.device.clone();let asked=event.clone();
     let _=tokio::task::spawn_blocking(move||store.lock().map_err(|_|anyhow::anyhow!("store_unavailable")).and_then(|mut s|s.ingest(&event,&device,now))).await;
     state.changed.notify_one();
     match tokio::time::timeout(Duration::from_millis(crate::approvals::TTL_MS as u64),rx).await{
         Ok(Ok(answer))=>{
+            // Answered on the phone: the session is working again (the allowed tool runs, or the agent
+            // goes on after a deny), so it no longer shows "Needs you" until its next hook event.
+            let at=now_ms().max(now+1);
+            let mut working=asked;working.event_id=uuid::Uuid::new_v4().to_string();working.observed_at=at;
+            if answer.behavior=="allow"&&crate::contract::valid_activity(&tool){working.kind="tool_activity".into();working.activity=Some(tool.clone());}else{working.kind="turn_started".into();working.activity=None;}
+            let store=state.store.clone();let device=state.device.clone();
+            let _=tokio::task::spawn_blocking(move||store.lock().map_err(|_|anyhow::anyhow!("store_unavailable")).and_then(|mut s|s.ingest(&working,&device,at))).await;
             state.changed.notify_one();
             let mut body=json!({"behavior":answer.behavior});
             if let Some(a)=answer.answers{body["answers"]=a;}
             reply(StatusCode::OK,body)
         }
-        _=>{state.changed.notify_one();if managed{reply(StatusCode::OK,json!({"behavior":"deny"}))}else{StatusCode::NO_CONTENT.into_response()}}
+        _=>{state.changed.notify_one();if managed{reply(StatusCode::OK,json!({"behavior":"deny_timeout"}))}else{StatusCode::NO_CONTENT.into_response()}}
     }
     // `_ticket` drops here and removes the prompt from the next heartbeat.
 }

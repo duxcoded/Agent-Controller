@@ -60,7 +60,7 @@ pub struct Answer{pub behavior:String,pub answers:Option<serde_json::Value>}
 #[serde(rename_all="camelCase")]
 pub struct AwayReport{pub on:bool,pub changed_at:i64}
 
-struct Pending{approval:Approval,reply:Option<oneshot::Sender<Answer>>,offer:Option<crate::rules::Offer>}
+struct Pending{approval:Approval,reply:Option<oneshot::Sender<Answer>>,offer:Option<crate::rules::Offer>,forced:bool}
 
 #[derive(Default)]
 struct Inner{
@@ -109,23 +109,23 @@ impl Approvals{
     pub fn request(&self,session_key:String,tool:String,summary:String,now:i64)->Option<(Ticket,oneshot::Receiver<Answer>)>{self.request_with(session_key,tool,summary,None,now)}
     pub fn request_with(&self,session_key:String,tool:String,summary:String,questions:Option<serde_json::Value>,now:i64)->Option<(Ticket,oneshot::Receiver<Answer>)>{
         if !self.forwarding(now){return None;}
-        self.insert(session_key,tool,summary,questions,now)
+        self.insert(session_key,tool,summary,questions,now,false)
     }
     /// Sessions started from the phone have no dialog on the PC: always ask the phone.
     pub fn request_forced(&self,session_key:String,tool:String,summary:String,questions:Option<serde_json::Value>,now:i64)->Option<(Ticket,oneshot::Receiver<Answer>)>{
-        self.insert(session_key,tool,summary,questions,now)
+        self.insert(session_key,tool,summary,questions,now,true)
     }
     /// Session keys that have a prompt waiting for the phone.
     pub fn waiting_keys(&self)->std::collections::HashSet<String>{
         self.inner.lock().map(|g|g.pending.values().map(|p|p.approval.session_key.clone()).collect()).unwrap_or_default()
     }
-    fn insert(&self,session_key:String,tool:String,summary:String,questions:Option<serde_json::Value>,now:i64)->Option<(Ticket,oneshot::Receiver<Answer>)>{
+    fn insert(&self,session_key:String,tool:String,summary:String,questions:Option<serde_json::Value>,now:i64,forced:bool)->Option<(Ticket,oneshot::Receiver<Answer>)>{
         let mut g=self.inner.lock().ok()?;
         g.pending.retain(|_,p|p.approval.expires_at>now);
         if g.pending.len()>=MAX_PENDING{return None;}
         let id=uuid::Uuid::new_v4().to_string();
         let (tx,rx)=oneshot::channel();
-        g.pending.insert(id.clone(),Pending{approval:Approval{approval_id:id.clone(),session_key,tool,summary,created_at:now,expires_at:now+TTL_MS,questions,provider:None,remember:vec![]},reply:Some(tx),offer:None});
+        g.pending.insert(id.clone(),Pending{approval:Approval{approval_id:id.clone(),session_key,tool,summary,created_at:now,expires_at:now+TTL_MS,questions,provider:None,remember:vec![]},reply:Some(tx),offer:None,forced});
         Some((Ticket{approvals:self.clone(),id},rx))
     }
     pub fn set_provider(&self,id:&str,provider:&str){
@@ -155,7 +155,7 @@ impl Approvals{
     }
     /// Away changed by a signed command: this PC applies it and reports it in the heartbeat.
     pub fn set_away_signed(&self,on:bool,now:i64){
-        if let Ok(mut g)=self.inner.lock(){g.away=on;g.local_change=Some(AwayReport{on,changed_at:now});}
+        if let Ok(mut g)=self.inner.lock(){g.away=on;g.local_change=Some(AwayReport{on,changed_at:now});if !on{release(&mut g);}}
     }
     /// Heartbeat accepted while signatures are required: the relay's Away value only confirms
     /// a change this PC reported; it never turns Away on or off by itself.
@@ -171,6 +171,7 @@ impl Approvals{
         for d in decisions{
             if !matches!(d.behavior.as_str(),"allow"|"deny"){continue;}
             let Some(p)=g.pending.get_mut(&d.approval_id)else{continue};
+            if p.reply.is_none(){continue;}
             // Questions need answers; anything else must not carry any.
             let answers=if d.behavior=="allow"{d.answers.clone()}else{None};
             if d.behavior=="allow"&&p.approval.questions.is_some()!=answers.is_some(){continue;}
@@ -194,23 +195,46 @@ impl Approvals{
         if let Some(on)=away{
             g.away=on;
             if g.local_change.is_some_and(|c|c.on==on){g.local_change=None;}
+            if !on{release(&mut g);}
         }
     }
     /// Relay unreachable or disconnected: stop forwarding new prompts.
-    pub fn relay_lost(&self){if let Ok(mut g)=self.inner.lock(){g.reachable_at=None;}}
+    pub fn relay_lost(&self){if let Ok(mut g)=self.inner.lock(){g.reachable_at=None;release(&mut g);}}
     /// A change on this PC (desktop app, or the user typed a prompt here).
     pub fn set_local(&self,on:bool,now:i64){
         if let Ok(mut g)=self.inner.lock(){
             if g.away!=on||g.local_change.is_some(){g.local_change=Some(AwayReport{on,changed_at:now});}
+            if !on{release(&mut g);}
         }
     }
     /// Unconfirmed local change to report in the heartbeat.
     pub fn report(&self)->Option<AwayReport>{self.inner.lock().ok()?.local_change}
 }
 
+/// Hands prompts that only went to the phone because the user was away back to the PC: dropping
+/// the sender ends the hook's wait at once (it then shows the agent's own dialog).
+fn release(g:&mut Inner){for p in g.pending.values_mut(){if !p.forced{p.reply=None;}}}
+
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn back_at_the_pc_releases_away_prompts_not_phone_runs(){
+        let a=Approvals::default();a.relay_reply(Some(true),0);
+        let (_t1,mut away)=a.request_with("s1".into(),"Bash".into(),"ls".into(),None,0).unwrap();
+        let (_t2,mut phone)=a.request_forced("s2".into(),"Bash".into(),"ls".into(),None,0).unwrap();
+        a.set_local(false,1);
+        assert!(matches!(away.try_recv(),Err(tokio::sync::oneshot::error::TryRecvError::Closed)),"away prompt released");
+        assert!(matches!(phone.try_recv(),Err(tokio::sync::oneshot::error::TryRecvError::Empty)),"phone run keeps waiting");
+    }
+    #[test]
+    fn second_answer_in_a_batch_is_ignored(){
+        let a=Approvals::default();a.relay_reply(Some(true),0);
+        let (_t,rx)=a.request_with("s".into(),"Bash".into(),"ls".into(),None,0).unwrap();
+        let id=a.pending(0)[0].approval_id.clone();
+        a.resolve(&[Decision{approval_id:id.clone(),behavior:"deny".into(),answers:None,remember:None},Decision{approval_id:id,behavior:"allow".into(),answers:None,remember:None}]);
+        assert_eq!(rx.blocking_recv().unwrap().behavior,"deny");
+    }
     #[test]
     fn forwards_only_when_away_and_reachable(){
         let a=Approvals::default();let now=1_000_000;

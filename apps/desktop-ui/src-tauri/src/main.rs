@@ -227,6 +227,12 @@ fn tray_state(app:AppHandle,status:State<'_,TrayStatus>,state:String,running:u32
 }
 fn show_window(app:&AppHandle){if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}}
 fn main(){
+    // Run by the uninstaller (installer-hooks.nsh) before the files go: take Pygg Sync's hooks and
+    // status line out of the agents' settings, so they do not keep calling a missing program.
+    if std::env::args().any(|a|a=="--uninstall-hooks"){
+        if let (Some(home),Ok(dir))=(dirs::home_dir(),pygg_sync_agent::local::directory()){let _=installer::uninstall(&home,&dir);}
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app,_,_|{show_window(app);}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent,Some(vec!["--autostart"])))

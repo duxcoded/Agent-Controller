@@ -39,8 +39,8 @@ impl Rejected{
 struct Offer{secret:[u8;32],expires:i64,used:bool,order:u64}
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub struct Candidate{pub id:String,pub name:String,pub keys:PublicKeys,pub fingerprint:String,pub expires:i64,
-    /// The relay login that delivered the request (filled in by [`Desktop::poll`]).
-    pub viewer_id:Option<String>}
+    /// The relay login that delivered the request, and that relay's origin (filled in by [`Desktop::poll`]).
+    pub viewer_id:Option<String>,pub viewer_origin:Option<String>}
 
 pub struct Pairing{device:[u8;16],pc:PublicKeys,offers:Mutex<HashMap<[u8;16],Offer>>,candidates:Mutex<Vec<Candidate>>,made:std::sync::atomic::AtomicU64}
 
@@ -143,11 +143,13 @@ impl Pairing{
         candidates.retain(|c|c.expires>now);
         if candidates.len()>=MAX_CANDIDATES{return Err(Rejected::Full);}
         if let Some(o)=self.offers.lock().expect("offers").get_mut(&nonce){o.used=true;}
-        let c=Candidate{id:uuid::Uuid::new_v4().to_string(),name,fingerprint:pygg_sync_e2ee::fingerprint(&phone),keys:phone,expires:now+OFFER_TTL_MS,viewer_id:None};
+        let c=Candidate{id:uuid::Uuid::new_v4().to_string(),name,fingerprint:pygg_sync_e2ee::fingerprint(&phone),keys:phone,expires:now+OFFER_TTL_MS,viewer_id:None,viewer_origin:None};
         candidates.push(c.clone());Ok(c)
     }
-    fn set_viewer(&self,id:&str,viewer:&str){
-        if let Ok(mut c)=self.candidates.lock(){if let Some(c)=c.iter_mut().find(|c|c.id==id){c.viewer_id=Some(viewer.to_string());}}
+    /// Records the relay login (and its relay) that delivered a candidate's request.
+    pub fn set_viewer(&self,id:&str,viewer:&str,origin:&str){
+        let Some(origin)=crate::trust::origin(origin)else{return};
+        if let Ok(mut c)=self.candidates.lock(){if let Some(c)=c.iter_mut().find(|c|c.id==id){c.viewer_id=Some(viewer.to_string());c.viewer_origin=Some(origin);}}
     }
     pub fn candidates(&self,now:i64)->Vec<Candidate>{
         let mut c=self.candidates.lock().expect("candidates");c.retain(|c|c.expires>now);c.clone()
@@ -159,11 +161,19 @@ impl Pairing{
     }
 }
 
-/// Adds a confirmed phone to the trust state: sets "required" and starts a new epoch.
+/// Adds a confirmed phone to the trust state: sets "required" and starts a new epoch. A phone
+/// already trusted (same Ed25519 key) that pairs again, e.g. after signing in to the relay anew,
+/// keeps its entry: it takes the new name, keys and relay login (when the request came with one).
 pub fn trust(state:&mut crate::trust::State,c:&Candidate,now:i64)->Result<crate::trust::Phone,&'static str>{
-    if state.phones.iter().any(|p|p.ed25519==crate::trust::to_hex(&c.keys.ed25519)){return Err("already trusted");}
+    let viewer=c.viewer_id.clone().zip(c.viewer_origin.clone());
+    if let Some(p)=state.phones.iter_mut().find(|p|p.ed25519==crate::trust::to_hex(&c.keys.ed25519)){
+        p.name=c.name.clone();p.x25519=crate::trust::to_hex(&c.keys.x25519);
+        if let Some((v,o))=viewer{p.viewer_id=Some(v);p.viewer_origin=Some(o);}
+        let phone=p.clone();state.required=true;state.epoch+=1;return Ok(phone);
+    }
     if state.phones.len()>=crate::trust::MAX_PHONES{return Err("too many phones");}
-    let phone=crate::trust::Phone{id:uuid::Uuid::new_v4().to_string(),name:c.name.clone(),x25519:crate::trust::to_hex(&c.keys.x25519),ed25519:crate::trust::to_hex(&c.keys.ed25519),added_at:now,viewer_id:c.viewer_id.clone()};
+    let (viewer_id,viewer_origin)=viewer.unzip();
+    let phone=crate::trust::Phone{id:uuid::Uuid::new_v4().to_string(),name:c.name.clone(),x25519:crate::trust::to_hex(&c.keys.x25519),ed25519:crate::trust::to_hex(&c.keys.ed25519),added_at:now,viewer_id,viewer_origin};
     state.phones.push(phone.clone());state.required=true;state.epoch+=1;Ok(phone)
 }
 /// Removes a phone; a new epoch so its content key stops working. "required" stays set.
@@ -171,6 +181,9 @@ pub fn forget(state:&mut crate::trust::State,phone_id:&str)->bool{
     let before=state.phones.len();state.phones.retain(|p|p.id!=phone_id);
     let removed=state.phones.len()!=before;if removed{state.epoch+=1;}removed
 }
+/// The relay login to sign out when removing `phone`, given the relay this PC is connected to
+/// now: only a login on that same relay (another relay's login means nothing there).
+pub fn sign_out_login(phone:&crate::trust::Phone,current_origin:&str)->Option<String>{phone.login_on(current_origin).map(str::to_string)}
 
 /// The desktop app's side of pairing. Runs in the desktop process, not behind the local
 /// collector API: that API's token is also used by hooks, so an agent session could otherwise
@@ -201,8 +214,10 @@ impl Desktop{
         })
     }
     /// The "Add a phone" QR. With a relay connection it also carries a one-time phone code, so a
-    /// phone that is not connected yet connects and pairs from this one scan (QR v2).
-    pub async fn offer(&self,now:i64)->String{
+    /// phone that is not connected yet connects and pairs from this one scan (QR v2). Also returns
+    /// whether it does: without a code (no connection, relay unreachable or refusing) the QR is v1
+    /// and the phone must already be connected to this PC's relay.
+    pub async fn offer(&self,now:i64)->(String,bool){
         let relay=async{
             let c=pygg_sync_vault::connection().ok()??;
             let mut url=crate::relay::remote_endpoint(&c.origin).ok()?;url.set_path("/v1/devices/viewer-code");
@@ -212,7 +227,7 @@ impl Desktop{
             let code:[u8;32]=crate::trust::hex(v["code"].as_str()?)?.try_into().ok()?;
             Some(RelayCode{origin:c.origin.trim_end_matches('/').to_string(),code})
         }.await;
-        self.pairing.offer_relay(now,relay.as_ref())
+        (self.pairing.offer_relay(now,relay.as_ref()),relay.is_some())
     }
     /// Takes the relay's pairing mailbox for this PC and checks each request.
     /// Returns how many phones now wait for the user's click, and why any request was refused.
@@ -228,7 +243,7 @@ impl Desktop{
             let (req,viewer)=match r{serde_json::Value::String(s)=>(Some(s.as_str()),None),o=>(o["request"].as_str(),o["viewerId"].as_str())};
             let Some(req)=req else{refused.push(Rejected::Malformed.explain());continue};
             match unb64(req).ok_or(Rejected::Malformed).and_then(|bytes|self.pairing.receive(&self.keys,&bytes,now)){
-                Ok(c)=>{if let Some(v)=viewer.filter(|v|v.starts_with("paired-")&&v.len()<=64){self.pairing.set_viewer(&c.id,v);}}
+                Ok(cand)=>{if let Some(v)=viewer.filter(|v|v.starts_with("paired-")&&v.len()<=64){self.pairing.set_viewer(&cand.id,v,&c.origin);}}
                 Err(e)=>refused.push(e.explain()),
             }
         }
@@ -243,20 +258,25 @@ impl Desktop{
             crate::trust::save(&self.dir,&self.mac_key,&state)
         })
     }
-    /// Removes a phone and signs it out of the relay when this PC created its login. Returns
-    /// whether the relay signed it out (false: it was not this PC's login, or the relay was unreachable).
+    /// Removes a phone and signs it out of the relay when this PC created its login on the relay
+    /// it is connected to now. Returns whether the relay signed it out (false: no login of this
+    /// PC's on that relay, or the relay was unreachable).
     pub async fn forget(&self,phone_id:&str)->anyhow::Result<bool>{
-        let viewer=crate::trust::locked(&self.dir,||{
+        let phone=crate::trust::locked(&self.dir,||{
             let mut state=self.state().map_err(|e|anyhow::anyhow!(e))?;
-            let viewer=state.phones.iter().find(|p|p.id==phone_id).and_then(|p|p.viewer_id.clone());
+            let phone=state.phones.iter().find(|p|p.id==phone_id).cloned();
             if forget(&mut state,phone_id){crate::trust::save(&self.dir,&self.mac_key,&state)?;}
-            Ok(viewer)
+            Ok(phone)
         })?;
-        let Some(viewer)=viewer else{return Ok(false)};
+        let Some(phone)=phone else{return Ok(false)};
         let signed_out=async{
             let c=pygg_sync_vault::connection().ok()??;
+            let viewer=sign_out_login(&phone,&c.origin)?;
             let mut url=crate::relay::remote_endpoint(&c.origin).ok()?;url.set_path(&format!("/v1/devices/viewers/{viewer}"));
-            Some(crate::relay::client().ok()?.delete(url).bearer_auth(&c.token).send().await.ok()?.status().is_success())
+            // 200 {"revoked":false,"usedByAnotherPc":true}: another PC still uses that login, so it stays.
+            let r=crate::relay::client().ok()?.delete(url).bearer_auth(&c.token).send().await.ok()?;
+            if !r.status().is_success(){return Some(false);}
+            Some(r.json::<serde_json::Value>().await.ok().is_none_or(|v|v["revoked"]!=false))
         }.await.unwrap_or(false);
         Ok(signed_out)
     }
