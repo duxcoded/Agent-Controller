@@ -51,16 +51,11 @@ Var PyggSyncAgentWasRunning
     Exec '"$INSTDIR\runtime\pygg-sync-agent.exe" --spawn'
 !macroend
 
-!macro NSIS_HOOK_PREUNINSTALL
-  ; Uninstalling: stop the background agent (else it keeps running, and reporting, from a
-  ; locked file) and take the hooks and status line out of the agents' settings while the
-  ; programs still exist. Both are best effort; the hooks fail open either way.
-  nsExec::ExecToStack 'taskkill /F /IM pygg-sync-agent.exe'
-  Pop $0
-  Pop $1
-  IfFileExists "$INSTDIR\pygg-sync-desktop.exe" 0 +2
-    ExecWait '"$INSTDIR\pygg-sync-desktop.exe" --uninstall-hooks'
-!macroend
+; No PREUNINSTALL: Tauri also runs the old uninstaller when the user upgrades by running the new
+; installer, so stopping the agent or removing hooks there would break every such upgrade. To take
+; the hooks out, use the desktop app (AI agents, Remove) or `pygg-sync-desktop.exe --uninstall-hooks`
+; before uninstalling; leftover hooks fail open.
+
 
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old"
