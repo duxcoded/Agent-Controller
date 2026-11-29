@@ -1,7 +1,7 @@
 name: pygg_sync
 description: Pygg Sync mobile client.
 publish_to: none
-version: 0.1.1+10
+version: 0.1.2+11
 environment:
   sdk: '>=3.6.0 <4.0.0'
 dependencies:

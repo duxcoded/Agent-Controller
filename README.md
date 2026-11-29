@@ -41,7 +41,7 @@ The relay forwards sealed messages; only your paired devices can read them.
 
 ## Quick start
 
-1. **Download** the Windows and Android apps from [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases) (v0.1.1 beta).
+1. **Download** the Windows and Android apps from [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases) (v0.1.2 beta).
 2. **Run the relay** with Docker using the [self-hosting guide](docs/self-hosting.md).
 3. **Pair your phone** by scanning the QR code in the PC app. 
 

@@ -1,6 +1,6 @@
 [package]
 name = "pygg-sync-e2ee"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "Pygg Sync end-to-end encryption core: HPKE (RFC 9180), Ed25519 signatures, framed encodings (docs/51)"
