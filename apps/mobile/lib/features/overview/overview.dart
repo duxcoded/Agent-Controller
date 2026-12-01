@@ -48,7 +48,7 @@ class OverviewPage extends ConsumerWidget {
       :_Band.quiet;
     final lastIdle=observed.where((r)=>r.$2.observed&&r.$2.status=='idle').map((r)=>r.$2.lastObservedAt).fold<DateTime?>(null,(a,b)=>a==null||b.isAfter(a)?b:a);
     final c=Theme.of(context).colorScheme;
-    return PageFrame(title:'Pygg Sync',subtitle:'',onRefresh:() async {if(config!=null){try{ref.invalidate(devicesProvider);await ref.read(devicesProvider.future);}catch(_){}}},
+    return PageFrame(title:'Pygg Sync',subtitle:'',headerColor:_StatusBand.fillOf(context,state),onRefresh:() async {if(config!=null){try{ref.invalidate(devicesProvider);await ref.read(devicesProvider.future);}catch(_){}}},
       header:_StatusBand(state:state,paired:config!=null,unverified:[for(final d in devices) if(d.privacy=='unverified') d.name],loading:result.isLoading&&!result.hasValue,needs:needs,running:running.length,online:online,total:devices.length),
       children:[
         const SizedBox(height:Gap.lg),
@@ -107,12 +107,15 @@ class _StatusBand extends StatelessWidget {
   /// PCs whose signed heartbeat could not be verified: nothing from them is shown.
   final List<String> unverified;
   final int needs,running,online,total;
+  static Color fillOf(BuildContext context,_Band state){
+    final p=PyggColors.of(context);
+    return switch(state){_Band.quiet=>p.quiet,_Band.running=>p.running,_Band.waiting=>p.waiting,_Band.offline=>p.offline};
+  }
   @override
   Widget build(BuildContext context){
-    final p=PyggColors.of(context);
     final t=Theme.of(context).textTheme;
     final still=MediaQuery.of(context).disableAnimations;
-    final fill=switch(state){_Band.quiet=>p.quiet,_Band.running=>p.running,_Band.waiting=>p.waiting,_Band.offline=>p.offline};
+    final fill=fillOf(context,state);
     final pcs='$online/$total ${total==1?'PC':'PCs'} online';
     final (headline,detail,pose)=!paired?('Not paired yet','Pair this phone to watch your agents.',MascotPose.mobile)
       :switch(state){

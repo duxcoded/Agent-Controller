@@ -46,7 +46,16 @@ class PageFrame extends StatelessWidget {
       ]);
     });
     final body=SafeArea(top:false,bottom:false,child:onRefresh==null?scroll:RefreshIndicator(onRefresh:()async{HapticFeedback.lightImpact();await onRefresh!();},edgeOffset:showAppBar&&header==null?60:0,child:scroll));
-    return Scaffold(body:header==null?body:AnnotatedRegion<SystemUiOverlayStyle>(value:SystemUiOverlayStyle.light,child:body));
+    if(header==null) return Scaffold(body:body);
+    // The header scrolls away; keep a strip of its colour pinned under the
+    // transparent status bar so content never runs beneath the clock and icons.
+    final top=MediaQuery.paddingOf(context).top;
+    return Scaffold(body:AnnotatedRegion<SystemUiOverlayStyle>(value:SystemUiOverlayStyle.light,child:Stack(children:[
+      body,
+      if(top>0) Positioned(top:0,left:0,right:0,height:top,child:IgnorePointer(child:AnimatedContainer(
+        duration:MediaQuery.of(context).disableAnimations?Duration.zero:const Duration(milliseconds:320),
+        color:headerColor??theme.colorScheme.surface))),
+    ])));
   }
 }
 
