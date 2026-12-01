@@ -1,7 +1,7 @@
 name: pygg_sync
 description: Pygg Sync mobile client.
 publish_to: none
-version: 0.1.2+11
+version: 1.0.0+12
 environment:
   sdk: '>=3.6.0 <4.0.0'
 dependencies:
@@ -20,6 +20,7 @@ dependencies:
   permission_handler: 12.0.1
   local_auth: 2.3.0
   flutter_svg: ^2.5.1
+  home_widget: ^0.10.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

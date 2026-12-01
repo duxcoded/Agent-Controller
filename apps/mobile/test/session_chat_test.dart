@@ -15,11 +15,11 @@ const deviceId='0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e';
 final key=List.filled(64,'c').join();
 final now=DateTime.now().millisecondsSinceEpoch;
 
-Map<String,Object?> sessionJson({bool canContinue=true,String? reply='Done. I added **tests** and ran `npm test`.'})=>{'sessionKey':key,'status':'idle','lastKnownStatus':'idle',
+Map<String,Object?> sessionJson({bool canContinue=true,String status='idle',String? reply='Done. I added **tests** and ran `npm test`.'})=>{'sessionKey':key,'status':status,'lastKnownStatus':status,
   'freshness':'observed','lastObservedAt':now,'source':'official_hook','pendingCount':0,'provider':'claude-code','project':'pygg-test','lastReply':reply,'canContinue':canContinue};
 
-Device pc({bool canContinue=true,List<Object?> managed=const []})=>Device.fromJson({'deviceId':deviceId,'name':'my-pc','online':true,'platform':'win32','providers':const [],
-  'sessions':[sessionJson(canContinue:canContinue)],'managed':managed});
+Device pc({bool canContinue=true,String status='idle',List<Object?> managed=const []})=>Device.fromJson({'deviceId':deviceId,'name':'my-pc','online':true,'platform':'win32','providers':const [],
+  'sessions':[sessionJson(canContinue:canContinue,status:status)],'managed':managed});
 
 class FakeChat extends RemoteApi {
   FakeChat(this.transcripts);
@@ -170,6 +170,32 @@ void main(){
     expect(find.textContaining('math.js:4'),findsNothing);
     expect(find.textContaining('Changed math.js and docs.',findRichText:true),findsOneWidget);
   });
+  testWidgets('an interrupted session the PC can resume says so and keeps the reply box',(tester)async{
+    final api=FakeChat([chat([('user','Run the migration'),('assistant','Starting the migration.')])]);
+    await pump(tester,[pc(status:'interrupted')],api);
+    expect(find.text(ObservedSession.resumeHint),findsOneWidget);
+    expect(find.byType(TextField),findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled,isNot(false));
+    expect(find.textContaining('Pygg Sync on my-pc'),findsNothing,reason:'nothing sends the user to the PC');
+    await tester.enterText(find.byType(TextField),'Go on');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+    expect(api.sent,['Go on']);
+  });
+
+  testWidgets('the session card shows the resume line only while the PC can continue it',(tester)async{
+    Future<void> card(bool canContinue)async{
+      final d=pc(status:'interrupted',canContinue:canContinue);
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:ObservedSessionCard(device:d,session:d.sessions.single))));
+    }
+    await card(true);
+    expect(find.text(ObservedSession.resumeHint),findsOneWidget);
+    expect(find.text('Interrupted'),findsOneWidget);
+    await card(false);
+    expect(find.text(ObservedSession.resumeHint),findsNothing);
+  });
+
 }
 
 class _Silent extends RemoteApi {
@@ -177,4 +203,5 @@ class _Silent extends RemoteApi {
   Future<String> transcript(RelayConfig config,{required String deviceId,required String sessionKey,String? commandId,http.Client? client})async=>'33333333-3333-4333-8333-333333333333';
   @override
   Future<Transcript?> fetchTranscript(RelayConfig config,String commandId,{String? deviceId,http.Client? client})async=>null;
+
 }

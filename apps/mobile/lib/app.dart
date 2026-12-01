@@ -3,12 +3,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/state.dart';
 import 'core/push.dart';
 import 'core/activity.dart';
 import 'core/session.dart';
+import 'core/home_widget_sync.dart';
 
 class PyggSyncApp extends ConsumerStatefulWidget {
   const PyggSyncApp({super.key});
@@ -18,6 +20,7 @@ class PyggSyncApp extends ConsumerStatefulWidget {
 class _PyggSyncAppState extends ConsumerState<PyggSyncApp> with WidgetsBindingObserver {
   Timer? _poll;
   StreamSubscription<RemoteMessage>? _opened,_received;
+  StreamSubscription<Uri?>? _widgetTaps;
   bool _foreground=true;
   @override
   void initState(){
@@ -35,6 +38,22 @@ class _PyggSyncAppState extends ConsumerState<PyggSyncApp> with WidgetsBindingOb
     });
     if(_foreground&&ref.read(configProvider)!=null){unawaited(ref.read(pushServiceProvider).resume().catchError((Object _){}));}
     unawaited(_wireNotificationTaps());
+    // Home-screen widgets: keep their snapshot current, and open the page a
+    // widget card was tapped on.
+    ref.read(homeWidgetSyncProvider);
+    unawaited(_wireWidgetTaps());
+  }
+  Future<void> _wireWidgetTaps()async{
+    if(!HomeWidgetSync.supported)return;
+    void open(Uri? uri){
+      if(uri==null||!mounted)return;
+      ref.read(routerProvider).go(widgetRoute(uri));
+      if(ref.read(configProvider)!=null)ref.invalidate(devicesProvider);
+    }
+    try{
+      open(await HomeWidget.initiallyLaunchedFromHomeWidget());
+      _widgetTaps=HomeWidget.widgetClicked.listen(open);
+    }catch(_){}
   }
   // Tapping an attention push opens Home, where pending approvals sit at the
   // top. Pushes carry no data payload, so there is no deeper target. Builds
@@ -77,7 +96,7 @@ class _PyggSyncAppState extends ConsumerState<PyggSyncApp> with WidgetsBindingOb
     else{_poll?.cancel();_poll=null;}
   }
   @override
-  void dispose(){_poll?.cancel();_opened?.cancel();_received?.cancel();WidgetsBinding.instance.removeObserver(this);super.dispose();}
+  void dispose(){_poll?.cancel();_opened?.cancel();_received?.cancel();_widgetTaps?.cancel();WidgetsBinding.instance.removeObserver(this);super.dispose();}
   @override
   Widget build(BuildContext context)=>MaterialApp.router(
     title:'Pygg Sync',debugShowCheckedModeBanner:false,

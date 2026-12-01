@@ -102,7 +102,9 @@ impl Store{
             "turn_ended"=>("idle",true),
             "failed"=>("failed",true),"interrupted"=>("interrupted",true),"rate_limited"=>("rate_limited",true),
             "approval_requested"=>("waiting_approval",true),"input_requested"=>("waiting_input",true),
-            "source_disconnected"=>(if attached{old_status}else{"unknown"},false),
+            // The agent closed in the middle of a turn (crash, killed, an error such as a disabled
+            // model): the turn did not finish, so it is interrupted, not still running.
+            "source_disconnected"=>(if !attached{"unknown"}else if matches!(old_status,"running"|"waiting_approval"|"waiting_input"){"interrupted"}else{old_status},false),
             _=>unreachable!(),
         };
         let turn=event.native_turn_hash.as_ref().or_else(||if event.kind=="turn_started"{None}else{prior.as_ref().and_then(|p|p.turn.as_ref())});
@@ -143,7 +145,8 @@ impl Store{
             let ended=!connected&&matches!(last.as_str(),"idle"|"completed"|"failed"|"interrupted")&&now.saturating_sub(at)<STALE_VISIBLE;
             let fresh=ended||(generation==self.generation&&connected&&at<=now+30_000&&now.saturating_sub(at)<freshness_window(&last));
             let waiting=fresh&&last.starts_with("waiting_");
-            Ok(Snapshot{session_key:r.get(0)?,seq:r.get(1)?,status:if fresh{last.clone()}else{"unknown".into()},last_known_status:last,freshness:if fresh{"observed"}else{"stale"},last_observed_at:at,source:"official_hook",pending_count:u8::from(waiting),provider:r.get(4)?,host:r.get(5)?,project:r.get(8)?,activity:r.get(9)?,last_reply:r.get(10)?,can_continue:false})
+            let cut_off=!connected&&last=="interrupted";
+            Ok(Snapshot{session_key:r.get(0)?,seq:r.get(1)?,status:if fresh{last.clone()}else{"unknown".into()},last_known_status:last,freshness:if fresh{"observed"}else{"stale"},last_observed_at:at,source:"official_hook",pending_count:u8::from(waiting),provider:r.get(4)?,host:r.get(5)?,project:r.get(8)?,activity:r.get(9)?,last_reply:r.get(10)?,can_continue:false,cut_off})
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }

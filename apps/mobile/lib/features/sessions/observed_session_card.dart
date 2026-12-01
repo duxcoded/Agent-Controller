@@ -22,7 +22,7 @@ class ObservedSessionCard extends StatelessWidget {
     final failed=session.observed&&['failed','interrupted','rate_limited'].contains(session.status);
     final approval=device.approvalFor(session.key);
     final needsYou=session.waiting||approval!=null;
-    final tone=needsYou?c.tertiary:running?c.primary:failed?c.error:c.secondary;
+    final tone=needsYou||session.resumable?c.tertiary:running?c.primary:failed?c.error:c.secondary;
     final fromPhone=device.managed.any((m)=>m.sessionKey==session.key);
     final waitingWhy=approval!=null?(approval.isQuestion?'Claude is asking you a question':'Needs your approval · ${approval.tool}'):session.status=='waiting_approval'?'Asking for permission':session.status=='waiting_input'?'Waiting for your reply':null;
     return Panel(padding:EdgeInsets.zero,accent:needsYou?c.tertiary:null,child:InkWell(
@@ -51,6 +51,7 @@ class ObservedSessionCard extends StatelessWidget {
         ])),
         if(session.lastReply!=null) Padding(padding:const EdgeInsets.only(top:Gap.xs),child:Text(plainPreview(session.lastReply!),maxLines:1,overflow:TextOverflow.ellipsis,style:muted)),
         if(waitingWhy!=null&&needsYou) Padding(padding:const EdgeInsets.only(top:Gap.sm),child:Text(waitingWhy,style:t.bodyMedium?.copyWith(color:c.tertiary,fontWeight:FontWeight.w700))),
+        if(session.resumable) Padding(padding:const EdgeInsets.only(top:Gap.sm),child:Text(ObservedSession.resumeHint,style:t.bodyMedium?.copyWith(color:c.tertiary,fontWeight:FontWeight.w700))),
         if(session.settled) Padding(padding:const EdgeInsets.only(top:Gap.xs),child:Text('Last active ${clockTime(session.lastObservedAt)}',style:muted))
         else if(!session.observed) Padding(padding:const EdgeInsets.only(top:Gap.xs),child:Text('Last seen ${clockTime(session.lastObservedAt)} · not reported since',style:muted)),
         if(!session.settled&&!running) Padding(padding:const EdgeInsets.only(top:Gap.xs),child:Text('Observed: ${formatTimestamp(session.lastObservedAt)}',style:muted)),

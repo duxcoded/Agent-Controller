@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark theme of the app (the designed default). -->
+<resources>
+    <color name="widget_bg">#FF18151B</color>
+    <color name="widget_card">#FF242127</color>
+    <color name="widget_border">#FF2E2A31</color>
+    <color name="widget_ink">#FFF0ECF2</color>
+    <color name="widget_muted">#FFA9A2AD</color>
+    <color name="widget_track">#FF2C2831</color>
+    <color name="widget_neutral_bar">#FFA39CB0</color>
+    <color name="widget_running">#FF3CCB93</color>
+    <color name="widget_waiting">#FFFF9A4D</color>
+    <color name="widget_failed">#FFFF6B6B</color>
+</resources>

@@ -469,6 +469,11 @@ class ObservedSession {
   bool get settled=>observed&&const {'idle','waiting_approval','waiting_input','failed','interrupted','rate_limited','completed'}.contains(status);
   String get providerLabel=>provider==null?'Unidentified provider':providerDisplayName(provider!);
   bool get waiting=>freshness=='observed'&&['waiting_approval','waiting_input'].contains(status);
+  /// The agent died mid-turn (crash, killed, quit on an error) and the PC can
+  /// resume it: a reply from this phone continues it. The PC only reports
+  /// such a session when it can be continued.
+  bool get resumable=>observed&&status=='interrupted'&&canContinue;
+  static const resumeHint='Stopped before it finished. Send a message to continue.';
   String get label=>const {'running':'Running','waiting_approval':'Waiting for approval','waiting_input':'Waiting for input','idle':'Idle','completed':'Completed','failed':'Failed','interrupted':'Interrupted','rate_limited':'Rate limited','discovered':'Discovered','starting':'Starting','unknown':'Unknown'}[status]??'Unknown';
 }
 

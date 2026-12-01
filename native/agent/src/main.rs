@@ -299,6 +299,9 @@ async fn run()->Result<()>{
                     _=>false,
                 };
             }
+            // A session cut off mid-turn is shown only when the phone can pick it up (send the
+            // next prompt); one the phone could only look at stays out of the list.
+            sessions.retain(|s|!s.cut_off||s.can_continue);
         }
         let samples:Vec<pygg_sync_agent::quota::Quota>=quota.lock().map_err(|_|anyhow::anyhow!("quota unavailable"))?.values().filter(|q|q.valid(now_ms())).cloned().collect();
         let key:Vec<(String,i64)>=samples.iter().map(|q|(q.provider.clone(),q.observed_at)).collect();

@@ -196,13 +196,19 @@ class _Composer extends StatelessWidget {
       decoration:BoxDecoration(color:c.surfaceContainerLow,border:Border(top:BorderSide(color:c.outlineVariant))),
       padding:const EdgeInsets.fromLTRB(Gap.md,Gap.sm,Gap.sm,Gap.sm),
       child:session?.canContinue==true
-        ?Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+        ?Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          if(session!.resumable) Padding(padding:const EdgeInsets.only(bottom:Gap.sm,right:Gap.sm),child:Row(children:[
+            Icon(Icons.replay_rounded,size:16,color:c.tertiary),const SizedBox(width:Gap.sm),
+            Expanded(child:Text(ObservedSession.resumeHint,style:t.bodySmall?.copyWith(color:c.tertiary,fontWeight:FontWeight.w600))),
+          ])),
+          Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
             Expanded(child:TextField(controller:controller,enabled:enabled,minLines:1,maxLines:5,maxLength:4000,textCapitalization:TextCapitalization.sentences,
               decoration:InputDecoration(hintText:'Reply to ${session?.providerLabel??'Claude Code'} on $name',counterText:'',isDense:true))),
             const SizedBox(width:Gap.xs),
             IconButton.filled(tooltip:'Send',onPressed:enabled&&controller.text.trim().isNotEmpty?onSend:null,
               icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send_rounded)),
-          ])
+          ]),
+        ])
         :working
           ?Row(children:[
               needsApproval?Icon(Icons.pan_tool_alt_outlined,size:16,color:c.tertiary):const SizedBox(width:14,height:14,child:CircularProgressIndicator(strokeWidth:2)),const SizedBox(width:Gap.sm),

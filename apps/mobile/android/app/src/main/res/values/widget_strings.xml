@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Pygg Sync</string>
+    <string name="widget_description">Running tasks and usage limits. Swipe the card to switch.</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_show_tasks">Show tasks</string>
+    <string name="widget_show_usage">Show usage</string>
+    <string name="widget_width_filler" translatable="false">MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM</string>
+</resources>

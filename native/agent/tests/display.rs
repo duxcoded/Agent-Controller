@@ -86,9 +86,12 @@ fn ended_sessions_leave_the_snapshot_immediately(){
     store.ingest(&event("turn_started",t,Some("closed"),None),device,t).unwrap();
     store.ingest(&event("approval_requested",t+1,None,None),device,t+1).unwrap();
     assert_eq!(store.snapshot(t+2).unwrap().len(),1);
-    // Closed while it still needed the user (or was running): gone, not shown as "unknown" for an hour.
+    // Closed while it still needed the user (or was running): never "unknown" for an hour. It is
+    // interrupted and marked cut off; the agent lists it only when the phone can continue it.
     store.ingest(&event("source_disconnected",t+3,None,None),device,t+3).unwrap();
-    assert!(store.snapshot(t+4).unwrap().is_empty());
+    let rows=store.snapshot(t+4).unwrap();
+    assert_eq!(rows.len(),1);
+    assert_eq!((rows[0].status.as_str(),rows[0].cut_off),("interrupted",true));
 }
 
 #[test]

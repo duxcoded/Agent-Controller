@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget palette: the app's light theme (lib/core/theme.dart).
+     Green = running, orange = needs you / usage >= 70 %, red = failed / >= 90 %. -->
+<resources>
+    <color name="widget_bg">#FFF8F6F7</color>
+    <color name="widget_card">#FFFFFFFF</color>
+    <color name="widget_border">#FFE4DEE2</color>
+    <color name="widget_ink">#FF1A1620</color>
+    <color name="widget_muted">#FF57515C</color>
+    <color name="widget_track">#FFE4DEE2</color>
+    <color name="widget_neutral_bar">#FF6A6475</color>
+    <color name="widget_running">#FF0A7F56</color>
+    <color name="widget_waiting">#FFC2570C</color>
+    <color name="widget_failed">#FFC8282F</color>
+</resources>

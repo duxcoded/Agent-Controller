@@ -19,6 +19,7 @@ import 'dart:async';
 import '../devices/secure_pairing.dart' show openScannedFaceToFace;
 import '../../core/session.dart';
 import 'scan_any.dart' show SignedOutNotice;
+import '../../core/home_widget_sync.dart' show AddWidgetTile;
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -179,6 +180,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.history_rounded),title:const Text('Activity'),trailing:const Icon(Icons.chevron_right),onTap:()=>context.push('/notifications')),
         const Divider(height:1),
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.help_outline),title:const Text('Getting started'),trailing:const Icon(Icons.chevron_right),onTap:()=>context.push('/onboarding')),
+        const AddWidgetTile(divider:true),
       ])),
       const SectionLabel('Appearance'),
       Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

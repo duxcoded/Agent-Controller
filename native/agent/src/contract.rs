@@ -96,4 +96,8 @@ pub struct Snapshot{
     /// The phone may send the next prompt to this session (set by the agent loop).
     #[serde(skip_serializing_if="std::ops::Not::not")]
     pub can_continue:bool,
+    /// Closed in the middle of a turn (the agent crashed, was killed or quit on an error). Local
+    /// only: such a session is listed only when the phone can continue it (main.rs).
+    #[serde(skip)]
+    pub cut_off:bool,
 }
