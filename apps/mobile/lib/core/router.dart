@@ -12,6 +12,13 @@ import '../features/devices/devices.dart';
 import '../features/notifications/notifications.dart';
 import '../features/onboarding/onboarding.dart';
 import '../features/projects/projects.dart';
+import '../features/ssh/terminal/quick_connect_page.dart';
+import '../features/ssh/hosts/ssh_home_page.dart';
+import '../features/ssh/hosts/host_edit_page.dart';
+import '../features/ssh/hosts/host_detail_page.dart';
+import '../features/ssh/hosts/logs_page.dart';
+import '../features/ssh/hosts/keychain_page.dart';
+import '../features/ssh/hosts/known_hosts_page.dart';
 import '../shared/nav_bar.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -21,6 +28,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(path:'/devices',builder:(_,__)=>const DevicesPage()),
     GoRoute(path:'/notifications',builder:(_,__)=>const NotificationsPage()),
     GoRoute(path:'/onboarding',builder:(_,__)=>const OnboardingPage()),
+    GoRoute(path:'/ssh',builder:(_,__)=>const SshHomePage(),routes:[
+      GoRoute(path:'quick',builder:(_,__)=>const QuickConnectPage()),
+      GoRoute(path:'keys',builder:(_,__)=>const KeychainPage()),
+      GoRoute(path:'known-hosts',builder:(_,__)=>const KnownHostsPage()),
+      GoRoute(path:'host/new',builder:(_,__)=>const HostEditPage()),
+      GoRoute(path:'host/:id',builder:(_,state)=>HostDetailPage(hostId:state.pathParameters['id']!),routes:[
+        GoRoute(path:'edit',builder:(_,state)=>HostEditPage(hostId:state.pathParameters['id'])),
+        GoRoute(path:'logs',builder:(_,state)=>LogsPage(hostId:state.pathParameters['id']!,initialTab:state.uri.queryParameters['tab']=='history'?1:0)),
+      ]),
+    ]),
     StatefulShellRoute.indexedStack(
       builder:(context,state,shell)=>SyncShell(shell:shell),
       branches:[

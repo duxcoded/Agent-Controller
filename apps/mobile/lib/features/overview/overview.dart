@@ -10,6 +10,7 @@ import '../../shared/components.dart';
 import '../../core/theme.dart';
 import '../devices/devices.dart';
 import '../notifications/notifications.dart';
+import '../ssh/hosts/ssh_home_page.dart';
 import '../sessions/preview_interactions.dart';
 import '../sessions/session_card.dart';
 import '../sessions/observed_session_card.dart';
@@ -52,7 +53,9 @@ class OverviewPage extends ConsumerWidget {
       children:[
         const SizedBox(height:Gap.lg),
         if(connected) FaceToFacePrompts(devices:devices),
-        if(config==null) ref.watch(signedOutNoticeProvider)!=null?const SignedOutNotice(scan:true):const _PairHero()
+        // Not paired: SSH first and compact, so SSH-only users do not think
+        // they must pair (Codex UX review).
+        if(config==null)...[const SshHomeSection(),const SizedBox(height:Gap.md),ref.watch(signedOutNoticeProvider)!=null?const SignedOutNotice(scan:true):const _PairHero()]
         else if(approvals.isNotEmpty)...[
           for(final (d,a) in approvals) ApprovalCard(key:ValueKey(a.approvalId),device:d,approval:a,showSession:true),
         ],
@@ -83,6 +86,7 @@ class OverviewPage extends ConsumerWidget {
               if(d.away!=null) Padding(padding:const EdgeInsets.fromLTRB(Gap.lg,0,Gap.md,Gap.xs),child:AwayTile(device:d,dense:true)),
             ],
           ])),
+          const SshHomeSection(),
           SectionLabel('Latest activity',action:'See all',onAction:()=>context.push('/notifications')),
           const _ActivityLog(),
         ],

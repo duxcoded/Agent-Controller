@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Relay access over HTTPS only (see usesCleartextTraffic below). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- SSH: notice when a network comes back, to retry at once (normal permission, no prompt). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Settings > Scan pairing QR (mobile_scanner). Requested at runtime only
          when the user opens the scanner; manual code entry works without it. -->
     <uses-permission android:name="android.permission.CAMERA"/>

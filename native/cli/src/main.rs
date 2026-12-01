@@ -7,6 +7,7 @@
 //!   pygg-sync disconnect         forget the relay connection (monitoring stays local)
 //!   pygg-sync uninstall [--forget]  remove our hooks and startup entry (and saved credentials)
 //!   pygg-sync doctor             local diagnostics (JSON)
+//!   pygg-sync ssh-proof <nonce> <fp>  sign a phone's SSH host-link challenge (used by the app)
 //!
 //! Add `--json` for machine-readable output. Monitoring is fail-open: if Pygg Sync is stopped,
 //! uninstalled or offline, Claude Code and Cursor keep working normally.
@@ -79,6 +80,8 @@ async fn run(args:&[&str])->Result<Value>{
             installer::set_share_claude_usage(&home()?,&local::directory()?,&bin("pygg-sync-hook")?,*on=="on")?;
             Ok(json!({"shareClaudeUsage":*on=="on"}))
         }
+        // Phone check that this SSH host is the paired PC (docs/ssh/02-adr-host-pc-binding.md).
+        ["ssh-proof",nonce,fingerprint]=>pygg_sync_agent::ssh_proof::prove(nonce,fingerprint),
         ["workspace","remove",id]=>Ok(json!({"removed":control::remove_workspace(&local::directory()?,id)?})),
         _=>bail!("unknown command; run `pygg-sync help`"),
     }

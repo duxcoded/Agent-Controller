@@ -63,6 +63,9 @@ class _NewSessionSheetState extends State<NewSessionSheet> {
         ],
         RunForm(key:ValueKey(pc!.id),device:pc!,agent:agent,onSent:()=>Navigator.of(context).maybePop()),
       ],
+      const SizedBox(height:Gap.lg),
+      const Divider(height:1),
+      Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:(){Navigator.of(context).pop();GoRouter.of(context).push('/ssh');},icon:const Icon(Icons.terminal_rounded,size:18),label:const Text('Open an SSH terminal instead'))),
     ]));
   }
 }

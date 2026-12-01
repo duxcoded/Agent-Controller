@@ -12,7 +12,9 @@
 
 - 👀 **Stay in the loop:** see sessions, replies, projects and usage.
 - ✋ **Unblock work:** allow, deny or always allow permission prompts, and answer Claude's questions.
-- 🚀 **Keep going:** start Claude Code runs and queue tasks from your phone.
+- 🚀 **Keep going:** start Claude Code or Codex runs, continue a session that stopped halfway, and queue tasks from your phone.
+- 🖥️ **Reach your machines:** an SSH terminal with tmux sessions and a file browser, in the same app.
+- 📲 **At a glance:** a home-screen widget with running tasks and usage.
 - 🔐 **Keep it private:** pair face to face with a QR code; messages between your PC and phone are end-to-end encrypted.
 - 🛠️ **Make it yours:** free and open source under MIT, with a Docker relay you can self-host.
 
@@ -33,6 +35,11 @@ The relay forwards sealed messages; only your paired devices can read them.
 
 <p align="center"><img src="docs/screenshots/home.webp" alt="Phone app Home" width="240"> <img src="docs/screenshots/sessions.webp" alt="Phone app Sessions" width="240"> <img src="docs/screenshots/session.webp" alt="Phone app Session" width="240"></p>
 <p align="center"><img src="docs/screenshots/new-session.webp" alt="Phone app New session" width="240"> <img src="docs/screenshots/projects.webp" alt="Phone app Projects" width="240"> <img src="docs/screenshots/usage.webp" alt="Phone app Usage" width="240"></p>
+<p align="center"><img src="docs/screenshots/interrupted.webp" alt="A session that stopped halfway, ready to continue from the phone" width="240"> <img src="docs/screenshots/widget.webp" alt="Home-screen widget with running tasks and usage" width="240"></p>
+
+### SSH terminal
+
+<p align="center"><img src="docs/screenshots/ssh-terminal.webp" alt="SSH terminal running htop" width="240"> <img src="docs/screenshots/ssh-tmux.webp" alt="tmux sessions: attach or create" width="240"> <img src="docs/screenshots/ssh-files.webp" alt="SFTP file browser" width="240"></p>
 
 ### Tablet
 

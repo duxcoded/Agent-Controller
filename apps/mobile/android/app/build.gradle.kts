@@ -43,6 +43,9 @@ android {
 
     defaultConfig {
         applicationId = "vn.inviv.pyggsync"
+        // Side-by-side test builds (e.g. PYGG_APP_ID_SUFFIX=.sshspike) install
+        // next to the real app instead of replacing it and its pairing data.
+        System.getenv("PYGG_APP_ID_SUFFIX")?.takeIf { Regex("^\\.[a-z][a-z0-9]{0,20}$").matches(it) }?.let { applicationIdSuffix = it }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Android 7.0+: flutter_secure_storage (Keystore-backed), mobile_scanner and

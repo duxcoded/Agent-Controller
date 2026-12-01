@@ -24,3 +24,4 @@ pub mod pairing;
 pub mod signed;
 pub mod envelope;
 pub mod rules;
+pub mod ssh_proof;

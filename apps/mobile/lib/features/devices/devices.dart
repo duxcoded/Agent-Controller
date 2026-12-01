@@ -10,6 +10,7 @@ import '../approvals/approval_widgets.dart';
 import '../remote/remote_widgets.dart';
 import '../sessions/observed_sessions.dart';
 import 'secure_pairing.dart';
+import '../ssh/hosts/pc_ssh_section.dart';
 
 enum _DeviceFilter{all,online,offline}
 
@@ -161,6 +162,7 @@ class DeviceDetailPage extends ConsumerWidget {
             Text(d.lastSeen==null?'Last heartbeat unknown':'Last heartbeat ${formatTimestamp(d.lastSeen!)}',style:mono(t.bodySmall)?.copyWith(color:c.onSurfaceVariant)),
           ]))),
           Panel(padding:const EdgeInsets.symmetric(horizontal:Gap.lg,vertical:Gap.xs),child:AwayTile(device:d)),
+          PcSshSection(deviceId:d.id),
           const SectionLabel('Secure pairing'),
           SecurePairingPanel(deviceId:d.id,deviceName:d.name),
           const SectionLabel('Run on this PC'),
