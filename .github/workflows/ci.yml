@@ -26,6 +26,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: newer Flutter needs AGP 9.1.1+ and deprecates material.dart (move both on purpose).
+          flutter-version: 3.47.8
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -90,6 +92,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: newer Flutter needs AGP 9.1.1+ and deprecates material.dart (move both on purpose).
+          flutter-version: 3.47.8
       - name: Build the receiver library
         run: |
           bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"

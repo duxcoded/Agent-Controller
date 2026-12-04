@@ -2,7 +2,9 @@
 
 See and control your Windows PC from your Android phone, and unlock it from the phone when it is locked. Video, input and the unlock request are end-to-end encrypted between the PC and phones you paired; the relay and the TURN server only pass encrypted packets.
 
-**Status: preview.** It works end to end, but it has had less testing than the rest of Pygg Sync, and setup is done from the command line.
+Setup is done from the command line on the PC (section 2).
+
+![A Windows PC controlled from the phone, with the key bar](screenshots/remote-desktop.webp)
 
 ## What you need
 - **PC:** Windows 10 or 11 with an **NVIDIA GPU** (the video is encoded with NVENC; other GPUs are not supported yet). Pygg Sync installed and connected to your relay.
@@ -89,7 +91,7 @@ npm ci; npm run package:windows            # the installer, in apps/desktop-ui/s
 ```
 `build-native.mjs` builds the two remote desktop programs first and compiles their SHA-256 into the agent and CLI (`PYGG_DESK_HELPER_SHA256`, `PYGG_DESK_SVC_SHA256`). A release agent without these refuses to install the unlock service; do not copy a rebuilt `pygg-sync-desk*.exe` over an installed one, rebuild all of them together.
 
-**Phone** (Android SDK + NDK, Rust with `rustup target add aarch64-linux-android`, Flutter stable):
+**Phone** (Android SDK + NDK, Rust with `rustup target add aarch64-linux-android`, Flutter 3.47.8):
 ```sh
 # Point Cargo at the NDK's clang (see native/desk/android-rx/cargo-config.example.toml), then:
 cargo build --release --target aarch64-linux-android --manifest-path native/desk/android-rx/Cargo.toml

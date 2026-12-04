@@ -94,9 +94,13 @@ List, attach and create tmux sessions; programs keep running when you close the 
 <tr>
 <td colspan="2" valign="middle">
 
-### Remote Desktop <sub>preview</sub>
+### Remote Desktop
 
-See and control your Windows PC from the phone, end-to-end encrypted, and unlock it from the phone with your fingerprint and Windows PIN. Needs an NVIDIA GPU on the PC; set up from the command line for now. See the [remote desktop guide](docs/remote-desktop.md), which also covers the TURN server.
+See and control your Windows PC from the phone, end-to-end encrypted: a trackpad, a key bar with Esc, Ctrl, Win and arrows, and your phone's keyboard. When the PC is locked, unlock it from the phone with your fingerprint and your Windows PIN. Needs an NVIDIA GPU on the PC. Setup and the TURN server are in the [remote desktop guide](docs/remote-desktop.md).
+
+<p align="center">
+  <img src="docs/screenshots/remote-desktop.webp" alt="A Windows PC controlled from the phone in landscape, with the key bar" width="760" />
+</p>
 
 </td>
 </tr>
