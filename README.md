@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/nambean/Pygg-Sync"><img src="https://img.shields.io/github/stars/nambean/Pygg-Sync?style=flat&amp;label=%E2%98%85&amp;color=e2507a" alt="GitHub stars" /></a>
   <a href="https://github.com/nambean/Pygg-Sync/releases/latest"><img src="https://img.shields.io/github/v/release/nambean/Pygg-Sync?style=flat&amp;color=e2507a" alt="Latest release" /></a>
+  <a href="https://www.npmjs.com/package/@pygg-sync/cli"><img src="https://img.shields.io/npm/v/@pygg-sync/cli?style=flat&amp;color=e2507a&amp;label=npm" alt="npm" /></a>
   <a href="https://github.com/nambean/Pygg-Sync/actions/workflows/ci.yml"><img src="https://github.com/nambean/Pygg-Sync/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/license-MIT-e2507a?style=flat" alt="License: MIT" />
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-4493F8?style=flat-square" alt="Supported platforms: Windows, macOS, Android and iOS" />
@@ -222,6 +223,7 @@ What each one can do from the phone (sessions, approvals, starting runs, usage) 
 ### Desktop — Windows 10/11 · macOS
 
 - **Windows: [download the installer](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>-x64-setup.exe`), run it, and open **Pygg Sync**.
+- **Windows without the app (headless PCs, servers): [npm](https://www.npmjs.com/package/@pygg-sync/cli)**: `npm i -g @pygg-sync/cli`, then `pygg-sync install`.
 - **macOS: ready.** Build it on your Mac with one command, `npm run package:macos`: see [building it yourself](docs/building.md#macos-the-desktop-app-and-the-agent).
 
 ### Mobile App — Android 10+ · iOS / iPadOS
