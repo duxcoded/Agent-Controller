@@ -10,7 +10,8 @@
     "vite:build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "build": "tauri build --no-bundle",
-    "package:windows": "node scripts/stage-windows.mjs && tauri build --config src-tauri/tauri.windows.generated.json --bundles nsis"
+    "package:windows": "node scripts/stage-windows.mjs && tauri build --config src-tauri/tauri.windows.generated.json --bundles nsis",
+    "package:macos": "tauri build --config src-tauri/tauri.macos-package.json --bundles app,dmg"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

@@ -22,9 +22,11 @@ Thanks for helping. Issues and pull requests are welcome. Please open an issue b
 - **Desktop app:**
   - `cd apps/desktop-ui && npm run dev`
   - Windows installer: `npm run package:windows`
+  - macOS app: `npm run package:macos` (see `docs/building.md`)
 - **Phone app:** Flutter stable.
   - `cd apps/mobile && flutter test`
   - `flutter build apk --release`
+  - iOS: `flutter run --release` on a connected iPhone or iPad, signed with your Apple ID (see `docs/building.md`)
 - **Relay in Docker:** `docker build -f deploy/self-hosted/Dockerfile .`, or see `docs/self-hosting.md`.
 
 ## Rules every change keeps

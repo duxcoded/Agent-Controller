@@ -1,6 +1,6 @@
 # Pygg Sync phone app (Flutter)
 
-Sessions, approvals, questions, runs, projects and usage for the PCs you paired. Android 10+; iOS is coming.
+Sessions, approvals, questions, runs, projects and usage for the PCs you paired. Android 10+, iOS and iPadOS (build it yourself: docs/building.md).
 
 ```sh
 flutter pub get

@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.png"],
+    "resources": {
+      "../../../native/target/release/pygg-sync-agent": "runtime/pygg-sync-agent",
+      "../../../native/target/release/pygg-sync-hook": "runtime/pygg-sync-hook",
+      "../../../native/target/release/pygg-sync": "runtime/pygg-sync"
+    }
+  }
+}

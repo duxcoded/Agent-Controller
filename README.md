@@ -7,7 +7,7 @@
   <a href="https://github.com/nambean/Pygg-Sync/releases/latest"><img src="https://img.shields.io/github/v/release/nambean/Pygg-Sync?style=flat&amp;color=e2507a" alt="Latest release" /></a>
   <a href="https://github.com/nambean/Pygg-Sync/actions/workflows/ci.yml"><img src="https://github.com/nambean/Pygg-Sync/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/license-MIT-e2507a?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Android-4493F8?style=flat-square" alt="Supported platforms: Windows and Android" />
+  <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-4493F8?style=flat-square" alt="Supported platforms: Windows, macOS, Android and iOS" />
 </p>
 
 <h2 align="center">Your AI works. Wherever you are.</h2>
@@ -219,14 +219,15 @@ What each one can do from the phone (sessions, approvals, starting runs, usage) 
 
 ## Install
 
-### Desktop — Windows 10/11
+### Desktop — Windows 10/11 · macOS
 
-- **[Download the installer](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>-x64-setup.exe`), run it, and open **Pygg Sync**.
-- macOS: build it yourself from this repository for now.
+- **Windows: [download the installer](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>-x64-setup.exe`), run it, and open **Pygg Sync**.
+- **macOS: ready.** Build it on your Mac with one command, `npm run package:macos`: see [building it yourself](docs/building.md#macos-the-desktop-app-and-the-agent).
 
-### Mobile App — Android 10+
+### Mobile App — Android 10+ · iOS / iPadOS
 
-- **[Download the APK](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>.apk`) and install it. iOS is coming.
+- **Android: [download the APK](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>.apk`) and install it.
+- **iOS and iPadOS: ready.** Build it with Xcode and install it on your iPhone or iPad (a free Apple ID is enough): see [building it yourself](docs/building.md#ios-and-ipados-the-phone-app).
 
 The installer and the APK are not code-signed (Pygg Sync is non-commercial): Windows SmartScreen and Play Protect warn the first time. Click **More info › Run anyway** on Windows and **Install anyway** on Android, and compare the files with `SHA256SUMS.txt` in the release if you want to be sure. Details in the [remote desktop guide](docs/remote-desktop.md#1-install).
 

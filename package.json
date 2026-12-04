@@ -27,6 +27,7 @@
     "enrollment:token": "node apps/server/src/remote/generate.mjs",
     "native:identity": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --identity",
     "package:windows": "npm run package:windows -w @pygg-sync/desktop-ui",
+    "package:macos": "npm run native:build && npm run package:macos -w @pygg-sync/desktop-ui",
     "pairing:admin": "node apps/server/src/remote/pairing-admin.mjs",
     "npm:pack": "node scripts/npm-pack.mjs"
   }

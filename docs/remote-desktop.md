@@ -8,7 +8,7 @@ Setup is done from the command line on the PC (section 2).
 
 ## What you need
 - **PC:** Windows 10 or 11 with an **NVIDIA GPU** (the video is encoded with NVENC; other GPUs are not supported yet). Pygg Sync installed and connected to your relay.
-- **Phone:** Android 10+ (arm64), already added under **Phone › Trusted phones** on the PC.
+- **Phone:** Android 10+ (arm64 or x86_64), already added under **Phone › Trusted phones** on the PC.
 - **Relay:** your self-hosted relay. A **TURN server** is strongly recommended (section 4): without it, remote desktop only connects where the phone and PC can reach each other directly, which often fails on mobile data.
 
 ## 1. Install
@@ -102,7 +102,7 @@ cd apps/mobile && flutter build apk --release --dart-define=PYGG_DESK=1 --target
 Without `--dart-define=PYGG_DESK=1` the app is built without remote desktop. To sign with your own key, add `android/key.properties` (see `apps/mobile/android/app/build.gradle.kts`); otherwise the APK uses the debug key.
 
 ## Limits
-- Windows PC with an NVIDIA GPU; Android phone (arm64). No iOS yet.
+- Windows PC with an NVIDIA GPU; Android phone (arm64 or x86_64). On iOS the rest of the app works; Remote Desktop is Android only for now.
 - One phone at a time per PC (another phone gets "busy"). Unlocking shows the main display only.
 - Setup is command-line only for now.
 
