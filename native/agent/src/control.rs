@@ -77,7 +77,11 @@ pub fn can_continue(config:&Config,local:&crate::store::SessionLocal,status:&str
 /// The allowed workspace that contains `dir`, if any.
 pub fn allowed_folder<'a>(config:&'a Config,dir:&Path)->Option<&'a Workspace>{
     let norm=|p:&Path|{let s=p.to_string_lossy().replace('/',"\\").trim_end_matches('\\').to_string();if cfg!(windows){s.to_lowercase()}else{s}};
-    let d=norm(dir);
+    // Allowed folders are stored resolved (add_workspace), so resolve `dir` the same way: a session
+    // reported through a symlink (macOS /var is /private/var) or a Windows short name (RUNNER~1)
+    // is the same folder. A folder that no longer exists is compared as given.
+    let real=std::fs::canonicalize(dir).ok().map(|p|PathBuf::from(plain(&p.to_string_lossy())));
+    let d=norm(real.as_deref().unwrap_or(dir));
     config.workspaces.iter().find(|w|{let r=norm(&w.path);d==r||d.starts_with(&format!("{r}\\"))})
 }
 /// Claude Code CLI on this PC (PATH or the native installer's ~/.local/bin). Windows: .exe only,

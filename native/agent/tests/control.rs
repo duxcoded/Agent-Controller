@@ -179,3 +179,19 @@ fn managed_runs_name_their_agent_only_when_not_claude(){
     assert_ne!(control::session_key_for("d","codex","s"),control::session_key_for("d","claude-code","s"));
     assert_eq!(control::session_key("d","s"),control::session_key_for("d","claude-code","s"));
 }
+
+#[test]
+fn an_allowed_folder_matches_however_the_session_spells_it(){
+    // Folders are stored resolved; a session may report the same folder unresolved (a symlink such
+    // as macOS /var -> /private/var, a Windows short name, or `..` as here).
+    let state=tempfile::tempdir().unwrap();let project=tempfile::tempdir().unwrap();
+    std::fs::create_dir(project.path().join("sub")).unwrap();
+    control::add_workspace(state.path(),project.path(),None).unwrap();
+    let cfg=control::load(state.path());
+    let roundabout=project.path().join("sub").join("..");
+    assert!(control::allowed_folder(&cfg,&roundabout).is_some());
+    assert!(control::allowed_folder(&cfg,&project.path().join("sub")).is_some(),"inside the folder");
+    let outside=tempfile::tempdir().unwrap();
+    assert!(control::allowed_folder(&cfg,outside.path()).is_none());
+    assert!(control::allowed_folder(&cfg,&project.path().join("sub").join("..").join("..")).is_none(),"the parent is not allowed");
+}
