@@ -37,7 +37,9 @@ export const validPrompt = s => body(s, MAX_PROMPT, 1) && s.trim().length > 0;
 
 /** End-to-end signed command (docs/51 step 3): the relay checks shape and size only; the PC
  *  verifies the phone's signature and decrypts `ct`. */
-export const SIGNED_TYPES = Object.freeze(['start', 'prompt', 'stop', 'enqueue', 'cancel', 'move', 'pause', 'resume', 'diff', 'transcript', 'continue', 'decide', 'away']);
+export const SIGNED_TYPES = Object.freeze(['start', 'prompt', 'stop', 'enqueue', 'cancel', 'move', 'pause', 'resume', 'diff', 'transcript', 'continue', 'decide', 'away', 'desk.open', 'desk.close']);
+/** Remote desktop (docs/remote-desktop/10): these need the PC's Remote Desktop switch, not Remote control. */
+export const DESK_TYPES = Object.freeze(['desk.open', 'desk.close']);
 const B64URL = /^[A-Za-z0-9_-]+$/;
 export function parseSignedCommand(v) {
   const keys = ['deviceId', 'commandId', 'type', 'createdAt', 'expires', 'viewer', 'ct', 'sig'];
@@ -160,6 +162,13 @@ export function parseSealedReply(v) {
   if (typeof v.sealed !== 'string' || v.sealed.length < 40 || v.sealed.length > MAX_SEALED_REPLY || !B64URL.test(v.sealed)) fail();
   if (typeof v.sig !== 'string' || v.sig.length !== 86 || !B64URL.test(v.sig)) fail();
   return { commandId: v.commandId, sealed: v.sealed, sig: v.sig };
+}
+/** PC -> relay: the sealed answer (or refusal) to a `desk.open`, for the phone that asked. */
+export const MAX_DESK_REPLY = 48 * 1024;
+export function parseDeskUpload(v) {
+  const r = parseSealedReply(v);
+  if (r.sealed.length > MAX_DESK_REPLY) fail();
+  return r;
 }
 export function parseDiffUpload(v) {
   if (object(v) && Object.hasOwn(v, 'sealed')) return parseSealedReply(v);

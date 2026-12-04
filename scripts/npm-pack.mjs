@@ -9,6 +9,7 @@ import { execSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DESK_PROGRAMS } from './build-native.mjs';
 
 export const PLATFORMS = { 'win32-x64': { os: 'win32', cpu: 'x64', suffix: '.exe' } };
 export const PROGRAMS = ['pygg-sync', 'pygg-sync-agent', 'pygg-sync-hook'];
@@ -43,7 +44,8 @@ function main() {
   if (!p) throw Error(`no npm platform package defined for ${platform}`);
   const stage = join(out, 'stage', platform);
   rmSync(stage, { recursive: true, force: true }); mkdirSync(join(stage, 'bin'), { recursive: true });
-  for (const name of PROGRAMS) {
+  // On Windows the remote desktop programs ship too; the agent and CLI only accept the builds they were pinned to.
+  for (const name of [...PROGRAMS, ...(process.platform === 'win32' ? DESK_PROGRAMS : [])]) {
     const src = join(binDir, name + p.suffix);
     if (!existsSync(src)) throw Error(`missing ${src}; build with npm run native:build`);
     copyFileSync(src, join(stage, 'bin', name + p.suffix));

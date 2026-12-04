@@ -1,0 +1,16 @@
+[package]
+name = "desk-phone"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "R1d-3b test client: a paired 'phone' in Rust that opens a remote desktop session through the relay and the agent, and measures setup time (docs/remote-desktop/10)"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+netpath = { path = "../netpath" }
+str0m = { version = "0.26", default-features = false, features = ["wincrypto"] }
+pygg-sync-agent = { path = "../../agent" }
+pygg-sync-e2ee = { path = "../../e2ee" }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "http2"] }

@@ -62,10 +62,10 @@ pub fn forget_collector()->Result<()>{delete("local-collector")}
 /// "trust" (the MAC key protecting ~/.pygg-sync/e2ee.json, hex). Created once, never exported.
 /// "anchor" and "rules": SHA-256 of the current trust state and rule list, so a deleted or
 /// restored older file is noticed (docs/51 section 10).
-fn e2ee_account(name:&str)->Result<String>{ensure!(matches!(name,"keys"|"trust"|"anchor"|"rules"),"unknown e2ee secret");Ok(format!("e2ee-{name}"))}
+fn e2ee_account(name:&str)->Result<String>{ensure!(matches!(name,"keys"|"trust"|"anchor"|"rules"|"desk"),"unknown e2ee secret");Ok(format!("e2ee-{name}"))}
 /// Replace an anchor value (hex).
 pub fn set_e2ee_anchor(name:&str,value:&str)->Result<()>{
-    ensure!(supported()&&matches!(name,"anchor"|"rules")&&value.len()<=256&&value.bytes().all(|b|b.is_ascii_hexdigit()),"invalid anchor");
+    ensure!(supported()&&matches!(name,"anchor"|"rules"|"desk")&&value.len()<=256&&value.bytes().all(|b|b.is_ascii_hexdigit()),"invalid anchor");
     write(&e2ee_account(name)?,value)
 }
 pub fn e2ee_secret(name:&str)->Result<Option<String>>{

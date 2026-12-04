@@ -20,7 +20,7 @@ use serde_json::{Value,json};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-pub const TYPES:&[&str]=&["start","prompt","stop","enqueue","cancel","move","pause","resume","diff","transcript","continue","decide","away"];
+pub const TYPES:&[&str]=&["start","prompt","stop","enqueue","cancel","move","pause","resume","diff","transcript","continue","decide","away","desk.open","desk.close"];
 /// Command lifetime the phone may ask for (COMMAND_TTL_MS) plus clock skew.
 pub const MAX_LIFETIME_MS:i64=120_000+30_000;
 /// How far in this PC's future a command may be created: the phone's own limit (120 s), so a
@@ -36,7 +36,7 @@ pub struct Envelope{pub device_id:String,pub command_id:String,#[serde(rename="t
     pub created_at:i64,pub expires:i64,pub viewer:String,pub ct:String,pub sig:String}
 
 #[derive(Debug,PartialEq,Eq)]
-pub enum Rejected{Shape,UnknownPhone,Signature,Expired,Replayed,Decrypt,Mismatch}
+pub enum Rejected{Shape,UnknownPhone,Signature,Expired,Replayed,Decrypt,Mismatch,ReplayStore}
 
 #[derive(Clone,Debug)]
 pub enum Inner{
@@ -45,6 +45,9 @@ pub enum Inner{
         /// Always allow: "session" or "project", one of the options this PC offered (rules.rs).
         remember:Option<String>},
     Away{on:bool},
+    /// Remote desktop (docs/remote-desktop/10). `viewer` is the phone's Ed25519 key.
+    DeskOpen{command_id:String,session_id:String,perm:crate::desk::Level,offer:String,viewer:[u8;32]},
+    DeskClose{session_id:String,viewer:[u8;32]},
 }
 pub struct Opened{pub inner:Inner,pub phone_id:String}
 
@@ -97,16 +100,26 @@ pub fn seal(device:&str,pc_x25519:&[u8;32],phone:&Keys,command_id:&str,kind:&str
 }
 
 /// Command ids already acted on until they expire, also across agent restarts (`e2ee-seen.json`),
-/// so a relay cannot deliver the same signed command twice around a restart.
-#[derive(Default)]
-pub struct Seen(Mutex<HashMap<String,i64>>,Option<std::path::PathBuf>);
+/// so a relay cannot deliver the same signed command twice around a restart. The flag is false
+/// when the file existed but could not be read: remote desktop then refuses to open (round 9).
+pub struct Seen(Mutex<HashMap<String,i64>>,Option<std::path::PathBuf>,std::sync::atomic::AtomicBool);
+/// In memory only (tests): nothing to fail loading.
+impl Default for Seen{fn default()->Self{Seen(Mutex::default(),None,std::sync::atomic::AtomicBool::new(true))}}
 impl Seen{
     pub fn persistent(dir:&std::path::Path,now:i64)->Self{
         let path=dir.join("e2ee-seen.json");
-        let mut m:HashMap<String,i64>=std::fs::read(&path).ok().filter(|b|b.len()<=1<<20).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let read:Option<HashMap<String,i64>>=match std::fs::read(&path){
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Some(HashMap::new()),
+            Err(_)=>None,
+            Ok(b)=>Some(b).filter(|b|b.len()<=1<<20).and_then(|b|serde_json::from_slice(&b).ok()),
+        };
+        let healthy=read.is_some();
+        let mut m=read.unwrap_or_default();
         m.retain(|_,e|*e>now);
-        Seen(Mutex::new(m),Some(path))
+        Seen(Mutex::new(m),Some(path),std::sync::atomic::AtomicBool::new(healthy))
     }
+    /// The seen list loaded from disk without error (or there was none yet), or was written since.
+    pub fn healthy(&self)->bool{self.2.load(std::sync::atomic::Ordering::Relaxed)}
     fn first(&self,id:&str,expires:i64,now:i64)->bool{
         let Ok(mut m)=self.0.lock()else{return false};
         m.retain(|_,e|*e>now);
@@ -117,6 +130,7 @@ impl Seen{
             let tmp=path.with_extension("json.tmp");
             let ok=serde_json::to_vec(&*m).ok().is_some_and(|b|std::fs::write(&tmp,b).is_ok()&&std::fs::rename(&tmp,path).is_ok());
             if !ok{m.remove(id);return false;}
+            self.2.store(true,std::sync::atomic::Ordering::Relaxed);
         }
         true
     }
@@ -135,6 +149,9 @@ pub fn open(env:&Envelope,device:&str,keys:&Keys,trust:&State,agent_start:i64,no
     // 2. Fresh, short-lived, created during this agent run.
     if env.expires<=now||env.expires-env.created_at>MAX_LIFETIME_MS||env.expires<env.created_at
         ||env.created_at>now+SKEW_MS||env.created_at<agent_start-START_GRACE_MS{return Err(Rejected::Expired);}
+    if env.kind=="desk.open"&&env.expires-env.created_at>crate::desk::OPEN_MAX_LIFETIME_MS{return Err(Rejected::Expired);}
+    // Remote desktop only with a replay list that loaded cleanly (round 9).
+    if env.kind=="desk.open"&&!seen.healthy(){return Err(Rejected::ReplayStore);}
     // 3. Once.
     if !seen.first(&env.command_id,env.expires,now){return Err(Rejected::Replayed);}
     // 4. Decrypts, and the inner header repeats the outer one.
@@ -153,6 +170,20 @@ pub fn open(env:&Envelope,device:&str,keys:&Keys,trust:&State,agent_start:i64,no
             if !matches!(x.behavior.as_str(),"allow"|"deny")||hex(&x.approval_digest).is_none_or(|h|h.len()!=32){return Err(Rejected::Mismatch);}
             if x.remember.as_deref().is_some_and(|r|!matches!(r,"session"|"project"))||x.remember.is_some()&&x.behavior!="allow"{return Err(Rejected::Mismatch);}
             Inner::Decide{approval_id:x.approval_id,behavior:x.behavior,answers:x.answers,approval_digest:x.approval_digest,remember:x.remember}
+        }
+        "desk.open"=>{
+            #[derive(Deserialize)]#[serde(rename_all="camelCase",deny_unknown_fields)]
+            struct O{session_id:String,perm:String,offer:String,#[serde(default)]#[allow(dead_code)]client:Option<Value>}
+            let x:O=serde_json::from_value(inner).map_err(|_|Rejected::Mismatch)?;
+            let perm=crate::desk::Level::parse(&x.perm).ok_or(Rejected::Mismatch)?;
+            if uuid16(&x.session_id).is_none()||x.session_id==env.command_id||x.offer.len()>crate::desk::MAX_SDP{return Err(Rejected::Mismatch);}
+            Inner::DeskOpen{command_id:env.command_id.clone(),session_id:x.session_id,perm,offer:x.offer,viewer}
+        }
+        "desk.close"=>{
+            #[derive(Deserialize)]#[serde(rename_all="camelCase",deny_unknown_fields)]struct C{session_id:String}
+            let x:C=serde_json::from_value(inner).map_err(|_|Rejected::Mismatch)?;
+            if uuid16(&x.session_id).is_none(){return Err(Rejected::Mismatch);}
+            Inner::DeskClose{session_id:x.session_id,viewer}
         }
         "away"=>{
             #[derive(Deserialize)]#[serde(deny_unknown_fields)]struct A{on:bool}
@@ -225,6 +256,17 @@ impl Runtime{
     /// (X25519, Ed25519) of a trusted phone by its trust-state id.
     pub fn phone(&self,id:&str)->Option<([u8;32],[u8;32])>{
         match self.trust(){crate::trust::Loaded::Ok(s)=>s.phones.iter().find(|p|p.id==id).and_then(|p|Some((hex32(&p.x25519)?,hex32(&p.ed25519)?))),_=>None}
+    }
+    /// Remote desktop settings (`desk.json`); off when the file fails its checks.
+    pub fn desk(&self)->crate::desk::Config{crate::desk::load(&self.dir,&self.mac).0}
+    pub fn save_desk(&self,c:&crate::desk::Config)->anyhow::Result<()>{crate::desk::save(&self.dir,&self.mac,c)}
+    /// Remote Desktop switch, as the heartbeat reports it: only with signed commands required.
+    pub fn desk_enabled(&self)->bool{self.required()&&self.desk().enabled}
+    /// May this phone (Ed25519 key) hold a session at `want` right now?
+    pub fn desk_allows(&self,phone:&[u8;32],want:crate::desk::Level)->Result<(),&'static str>{
+        let crate::trust::Loaded::Ok(state)=self.trust()else{return Err("not_allowed")};
+        if !state.required{return Err("not_allowed");}
+        crate::desk::decide(&self.desk(),&state,&to_hex(phone),want)
     }
     pub fn open_command(&self,raw:&Value,now:i64)->Result<Opened,Rejected>{
         let env:Envelope=serde_json::from_value(raw.clone()).map_err(|_|Rejected::Shape)?;

@@ -38,6 +38,8 @@ Var PyggSyncAside
     StrCpy $PyggSyncAgentWasRunning "1"
     nsExec::ExecToStack 'taskkill /F /IM pygg-sync-agent.exe'
   !insertmacro PYGG_SYNC_MOVE_ASIDE "pygg-sync-hook.exe"
+  ; A remote desktop session helper can outlive the agent by a moment.
+  !insertmacro PYGG_SYNC_MOVE_ASIDE "pygg-sync-desk.exe"
   ; The agent is stopped, so it is overwritten in place: if the install aborts later, the
   ; old agent is still there and still starts. Only a file still locked after the kill
   ; (the process has not exited yet) is moved aside. The desktop app puts a `.old` copy
@@ -60,6 +62,9 @@ Var PyggSyncAside
   Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old"
   Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old2"
   Delete "$INSTDIR\runtime\pygg-sync-hook.exe.old3"
+  Delete "$INSTDIR\runtime\pygg-sync-desk.exe.old"
+  Delete "$INSTDIR\runtime\pygg-sync-desk.exe.old2"
+  Delete "$INSTDIR\runtime\pygg-sync-desk.exe.old3"
   Delete "$INSTDIR\runtime\pygg-sync-agent.exe.old"
   StrCmp $PyggSyncAgentWasRunning "1" 0 +2
     Exec '"$INSTDIR\runtime\pygg-sync-agent.exe" --spawn'
@@ -75,5 +80,8 @@ Var PyggSyncAside
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old"
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old2"
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-hook.exe.old3"
+  Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-desk.exe.old"
+  Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-desk.exe.old2"
+  Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-desk.exe.old3"
   Delete /REBOOTOK "$INSTDIR\runtime\pygg-sync-agent.exe.old"
 !macroend

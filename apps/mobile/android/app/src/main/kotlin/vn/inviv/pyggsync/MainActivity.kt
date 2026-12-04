@@ -127,6 +127,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Remote desktop viewer (docs/remote-desktop/12); inert unless the build includes libdesk_rx.so.
+        vn.inviv.pyggsync.desk.DeskPlugin.register(flutterEngine)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.inviv.pyggsync/network").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) = watchNetwork(events)
             override fun onCancel(arguments: Any?) = unwatchNetwork()

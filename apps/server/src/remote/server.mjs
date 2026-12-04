@@ -1,10 +1,11 @@
 import {createServer} from 'node:http';
+import {createHmac,createHash} from 'node:crypto';
 // Push notifications are a Cloud feature: the open-source relay ships without push.mjs.
 const pushModule=await import('./push.mjs').catch(()=>null);
 import {Pairing} from './pairing.mjs';
 import {DevicePairing,DEVICE_UUID} from './device-pairing.mjs';
 import {authenticate,parseEnrollment} from './auth.mjs';
-import {parseHeartbeat,parseDecision,parseAwayRequest,parseCommandRequest,parseDiffUpload,parseTranscriptUpload,MAX_DIFF} from '../../../../packages/protocol/src/index.mjs';
+import {parseHeartbeat,parseDecision,parseAwayRequest,parseCommandRequest,parseDiffUpload,parseTranscriptUpload,parseDeskUpload,MAX_DIFF} from '../../../../packages/protocol/src/index.mjs';
 const MAX=65536;
 const MAX_HEARTBEAT=262144;
 const reply=(res,status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});res.end(JSON.stringify(value));};
@@ -16,8 +17,26 @@ async function body(req,max=MAX){
 /**
  * `limitsFor(tenant)` (optional) returns {maxViewers} for phone codes a PC of that tenant asks for.
  * Tenants are null on a self-hosted relay, so every phone sees every PC as before.
+ * `turn` (optional) = {secret, urls, ttlMs}: short-lived TURN credentials for remote desktop
+ * (coturn `use-auth-secret`, docs/remote-desktop/10 §5). Without it the TURN routes answer 503.
  */
-export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=false,sendPush=null,limitsFor=null}){
+export const TURN_ISSUES_PER_HOUR=10;
+/** coturn REST credential: username "<expiry s>:<stable id>" (coturn applies user-quota to the part
+ *  after ':', so the quota is per device), password = base64(HMAC-SHA1(secret, username)). */
+export function turnCredential(secret,role,id,at,ttlMs){
+  const expiry=Math.floor((at+ttlMs)/1000);
+  const username=expiry+':'+createHash('sha256').update(role+':'+id).digest('hex').slice(0,16);
+  return {username,password:createHmac('sha1',secret).update(username).digest('base64'),expiresAt:expiry*1000};
+}
+/** Remote desktop TURN from the environment (optional): PYGG_TURN_SECRET is coturn's
+ *  static-auth-secret (never logged), PYGG_TURN_URLS a comma list of turn: URLs. */
+export function turnFromEnv(env){
+  const secret=env.PYGG_TURN_SECRET,urls=(env.PYGG_TURN_URLS??'').split(',').map(u=>u.trim()).filter(Boolean);
+  if(!secret)return null;
+  if(secret.length<16||!urls.length||urls.length>4||!urls.every(u=>/^turns?:[A-Za-z0-9.:\[\]-]{1,200}(\?transport=(udp|tcp))?$/.test(u)))throw Error('Invalid TURN configuration');
+  return {secret,urls,ttlMs:3600000};
+}
+export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=false,sendPush=null,limitsFor=null,turn=null}){
   const entries=parseEnrollment(enrollment);
   const pairing=new Pairing(store.db,{staticViewerCount:entries.filter(e=>e.role==='viewer').length});
   const devices=new DevicePairing(store.db,{staticDeviceIds:entries.filter(e=>e.role==='device').map(e=>e.id)});
@@ -46,6 +65,17 @@ export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=fal
   store.prune(devices.allowed(),now());
   // Long-poll waiters for remote-control commands, woken when a phone queues one.
   const waiters=new Map();
+  // Phones waiting for a remote desktop answer, by commandId.
+  const deskWaiters=new Map();
+  const wakeDesk=id=>{for(const fn of deskWaiters.get(id)??[])fn();deskWaiters.delete(id);};
+  const turnIssued=new Map();
+  function turnBudget(key,at){
+    const recent=(turnIssued.get(key)??[]).filter(t=>t>at-3600000);
+    if(recent.length>=TURN_ISSUES_PER_HOUR)return false;
+    recent.push(at);turnIssued.set(key,recent);
+    if(turnIssued.size>10000)for(const [k,v] of turnIssued)if(!v.some(t=>t>at-3600000))turnIssued.delete(k);
+    return true;
+  }
   const wake=id=>{for(const fn of waiters.get(id)??[])fn();waiters.delete(id);};
   const LONG_POLL_MS=12000;
   const server=createServer({requestTimeout:20000,headersTimeout:5000,maxHeaderSize:8192,keepAliveTimeout:5000},async(req,res)=>{
@@ -189,7 +219,7 @@ export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=fal
         if(!devices.allowed(tenant).has(c.deviceId)||!store.visibleTo(c.deviceId,auth.id))return reply(res,404,{error:'unknown_target'});
         if(!c.signed&&store.requiresSigned(c.deviceId))return reply(res,409,{error:'e2ee_required'});
         const result=store.queueCommand(c,auth.id,now());
-        if(result!=='ok')return reply(res,{remote_control_off:403,unknown_target:404,duplicate:409,queue_full:429,expired:410}[result]??400,{error:result});
+        if(result!=='ok')return reply(res,{remote_control_off:403,remote_desktop_off:403,rate_limit:429,unknown_target:404,duplicate:409,queue_full:429,expired:410}[result]??400,{error:result});
         wake(c.deviceId);
         return reply(res,202,{commandId:c.commandId});
       }
@@ -234,6 +264,47 @@ export function createRemoteRelay({enrollment,store,now=Date.now,pushEnabled=fal
         const id=path.slice('/v1/diffs/'.length);
         if(!/^[0-9a-f-]{36}$/.test(id))return reply(res,400,{error:'invalid_request'});
         const r=store.readDiff(id,auth.id,now());return reply(res,r.status,r.body);
+      }
+      // Remote desktop (docs/remote-desktop/10): the PC's sealed answer to a desk.open, and the phone's long-poll for it.
+      if(req.method==='POST'&&path==='/v1/devices/desk'){
+        if(auth.role!=='device')return reply(res,403,{error:'wrong_scope'});
+        if(req.headers['content-type']!=='application/json')return reply(res,415,{error:'unsupported_media_type'});
+        let d;try{d=parseDeskUpload(await body(req));}catch{return reply(res,400,{error:'invalid_request'});}
+        if(!store.saveDesk(auth.id,d,now()))return reply(res,404,{error:'unknown_command'});
+        wakeDesk(d.commandId);
+        return reply(res,200,{ok:true});
+      }
+      if(req.method==='GET'&&path.startsWith('/v1/desk/')){
+        if(auth.role!=='viewer')return reply(res,403,{error:'wrong_scope'});
+        const id=path.slice('/v1/desk/'.length);
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))return reply(res,400,{error:'invalid_request'});
+        let r=store.takeDesk(id,auth.id,now());
+        if(r.status===404&&r.body.error==='not_ready'){
+          // At most 4 waiting phones per command (one is normal).
+          if((deskWaiters.get(id)?.size??0)>=4)return reply(res,429,{error:'rate_limit'});
+          await new Promise(resolve=>{
+            const done=()=>{clearTimeout(timer);resolve();};
+            const timer=setTimeout(()=>{deskWaiters.get(id)?.delete(done);resolve();},LONG_POLL_MS);
+            if(!deskWaiters.has(id))deskWaiters.set(id,new Set());
+            deskWaiters.get(id).add(done);
+            req.on('close',done);
+          });
+          if(res.destroyed)return;
+          r=store.takeDesk(id,auth.id,now());
+        }
+        return reply(res,r.status,r.body);
+      }
+      // Short-lived TURN credentials for a paired phone or PC with Remote Desktop on. The relay
+      // credential is a bearer token: accepted risk for the internal trial (docs/remote-desktop/10, after round 9 item 9).
+      if(req.method==='POST'&&(path==='/v1/turn'||path==='/v1/devices/turn')){
+        if(auth.role!==(path==='/v1/turn'?'viewer':'device'))return reply(res,403,{error:'wrong_scope'});
+        if(!turn)return reply(res,503,{error:'turn_unavailable'});
+        const at=now();
+        const eligible=auth.role==='device'?store.deskOn(auth.id,at):[...devices.allowed(tenant)].some(d=>store.visibleTo(d,auth.id)&&store.deskOn(d,at));
+        if(!eligible)return reply(res,403,{error:'remote_desktop_off'});
+        if(!turnBudget(auth.role+':'+auth.id,at))return reply(res,429,{error:'rate_limit'});
+        const c=turnCredential(turn.secret,auth.role,auth.id,at,turn.ttlMs);
+        return reply(res,200,{urls:turn.urls,username:c.username,password:c.password,expiresAt:c.expiresAt});
       }
       if(req.method==='GET'&&path==='/v1/activity'){
         if(auth.role!=='viewer')return reply(res,403,{error:'wrong_scope'});

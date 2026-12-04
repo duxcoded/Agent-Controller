@@ -48,6 +48,9 @@ docker compose pull && docker compose up -d     # newer image; the database migr
 ```
 To roll back, set `PYGG_SYNC_VERSION` to the previous release and run `docker compose up -d`. A database already migrated by a newer version does not open in an older one (the relay stops with "unsupported schema"), so take a backup before each upgrade and restore it when you roll back.
 
+## Remote desktop
+To see and control your PC from the phone, also run the TURN server from the same folder (`docker compose --profile desk up -d`). See [remote desktop](remote-desktop.md#4-turn-server-with-the-docker-relay).
+
 ## Notifications
 Push notifications are part of the hosted Pygg Sync Cloud. On a self-hosted relay, the phone app refreshes while it is open, and approvals wait until you open it (up to 5 minutes; after that the agent asks on the PC).
 

@@ -1,7 +1,7 @@
 import 'relay_clock.dart';
 import 'demo_names.dart';
 class Device {
-  const Device({required this.id, required this.name, required this.online, required this.platform, required this.providers, this.lastSeen,this.inventory=const [],this.sessions=const [],this.collectorEnabled,this.quota,this.approvals=const [],this.away,this.remoteControl=false,this.workspaces=const [],this.managed=const [],this.commands=const [],this.quotas=const [],this.queues=const [],this.projects=const [],this.signed=false,this.trustedPhones,this.privacy='plain'});
+  const Device({required this.id, required this.name, required this.online, required this.platform, required this.providers, this.lastSeen,this.inventory=const [],this.sessions=const [],this.collectorEnabled,this.quota,this.approvals=const [],this.away,this.remoteControl=false,this.remoteDesktop=false,this.workspaces=const [],this.managed=const [],this.commands=const [],this.quotas=const [],this.queues=const [],this.projects=const [],this.signed=false,this.trustedPhones,this.privacy='plain'});
   final String id, name, platform;
   final bool online;
   final DateTime? lastSeen;
@@ -26,6 +26,8 @@ class Device {
   /// Remote control is on for this PC (enabled in the desktop app). Off or
   /// absent: no Run/Continue/Stop controls are shown.
   final bool remoteControl;
+  /// Remote Desktop is switched on for this PC (signed PCs only: it comes from the verified box).
+  final bool remoteDesktop;
   /// Folders the PC allows phone-started sessions in.
   final List<Workspace> workspaces;
   /// Claude Code sessions started from a phone ("managed"), at most four.
@@ -62,6 +64,7 @@ class Device {
     approvals: [for(final v in (json['approvals'] is List?json['approvals'] as List:const [])) if(Approval.tryParse(v) case final a?) a],
     away: AwayState.tryParse(json['away']),
     remoteControl: json['remoteControl']==true,
+    remoteDesktop: json['remoteDesktop']==true&&json['signed']==true&&json['privacy']=='verified',
     workspaces: [for(final v in (json['workspaces'] is List?json['workspaces'] as List:const []).take(20)) if(Workspace.tryParse(v) case final w?) w],
     managed: [for(final v in (json['managed'] is List?json['managed'] as List:const []).take(4)) if(ManagedSession.tryParse(v) case final m?) m],
     commands: [for(final v in (json['commands'] is List?json['commands'] as List:const []).take(32)) if(RemoteCommand.tryParse(v) case final c?) c],

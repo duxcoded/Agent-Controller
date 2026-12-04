@@ -25,3 +25,5 @@ pub mod signed;
 pub mod envelope;
 pub mod rules;
 pub mod ssh_proof;
+pub mod desk;
+pub mod desk_session;

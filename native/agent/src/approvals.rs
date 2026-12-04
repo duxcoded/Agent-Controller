@@ -73,6 +73,10 @@ struct Inner{
     reachable_at:Option<i64>,
 }
 
+/// Control helpers still running (desk_session): prompts stay on the PC while any exists, until the
+/// helper has really exited, also when a new session replaces it (Codex round 12, item 1).
+pub static REMOTE_CONTROL_SESSIONS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(0);
+
 #[derive(Clone,Default)]
 pub struct Approvals{inner:Arc<Mutex<Inner>>,rules:Arc<Mutex<crate::rules::Rules>>}
 
@@ -100,8 +104,11 @@ impl Approvals{
         let offer=crate::rules::Offer{project:offer.project.clone().filter(|_|persistent),..offer};
         p.approval.remember=offer.options();p.offer=Some(offer);
     }
-    /// Whether a new prompt should be forwarded to the phone right now.
+    /// Whether a new prompt should be forwarded to the phone right now. Never during a remote
+    /// desktop control session: the person controlling sees the PC's own prompt, and injected input
+    /// cannot yet be told apart from someone at the PC (docs/remote-desktop/14, round 11 item 3).
     pub fn forwarding(&self,now:i64)->bool{
+        if REMOTE_CONTROL_SESSIONS.load(std::sync::atomic::Ordering::Relaxed)>0{return false;}
         self.inner.lock().is_ok_and(|g|g.away&&g.local_change.is_none_or(|c|c.on)&&g.reachable_at.is_some_and(|t|now-t<REACHABLE_MS))
     }
     pub fn away(&self)->bool{self.inner.lock().is_ok_and(|g|g.local_change.map_or(g.away,|c|c.on))}

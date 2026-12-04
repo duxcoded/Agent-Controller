@@ -24,6 +24,9 @@ pub struct Heartbeat<'a>{
     /// Remote control (FR-03): only sent when switched on in this PC's control.json.
     #[serde(skip_serializing_if="Option::is_none")]
     pub remote_control:Option<bool>,
+    /// Remote Desktop switch (docs/remote-desktop/10): only sent while signed commands are required.
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub remote_desktop:Option<bool>,
     #[serde(skip_serializing_if="<[_]>::is_empty")]
     pub workspaces:&'a [crate::control::WorkspaceInfo],
     #[serde(skip_serializing_if="<[_]>::is_empty")]

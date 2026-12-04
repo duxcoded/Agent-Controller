@@ -1,0 +1,59 @@
+[package]
+name = "pygg-sync-desk"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Remote Desktop R1 spike: DXGI capture + NVENC H.264 with per-stage timing (docs/remote-desktop)"
+
+# Kept out of the main native workspace while it is a spike, so release builds and CI are unaffected.
+[workspace]
+members = [".", "netpath", "phone", "secure"]
+exclude = ["android-rx", "android-test"]
+
+[[bin]]
+name = "desk-bench"
+path = "src/main.rs"
+
+# U1 spike for unlocking from the phone (docs/remote-desktop/17). Never installed.
+[[bin]]
+name = "secure-spike"
+path = "src/bin/secure_spike.rs"
+
+# `bench`: the spike's HTTP/TCP signaling and measurement modes. The helper the agent starts
+# (`pygg-sync-desk`, `--agent-ipc` only) is built without it: cargo build --release --no-default-features
+[features]
+default = ["bench"]
+bench = []
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+netpath = { path = "netpath" }
+pygg-sync-desk-secure = { path = "secure" }
+libloading = "0.8"
+str0m = { version = "0.26", default-features = false, features = ["wincrypto"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_System_Performance",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_System_Console",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_HiDpi",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Com",
+  "Win32_UI_Accessibility",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_StationsAndDesktops",
+] }
+
+[profile.release]
+debug = 1

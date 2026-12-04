@@ -63,6 +63,8 @@ async fn run(args:&[&str])->Result<Value>{
         ["uninstall",flags@..]=>uninstall(flags.contains(&"--forget")),
         ["doctor"]=>Ok(pygg_sync_agent::doctor::run().await),
         // Remote control: the phone may run Claude Code here, only in folders listed below.
+        // Remote desktop, internal trial (docs/remote-desktop/10 §6).
+        ["desk",rest@..]=>pygg_sync_agent::desk::command(&local::directory()?,rest),
         ["remote","on"]=>Ok(json!({"remoteControl":control::set_enabled(&local::directory()?,true)?.enabled})),
         ["remote","off"]=>Ok(json!({"remoteControl":control::set_enabled(&local::directory()?,false)?.enabled})),
         ["remote","any",on@("on"|"off")]=>{let c=control::set_continue_any(&local::directory()?,*on=="on")?;Ok(json!({"remoteControl":c.enabled,"continueAny":c.continue_any,"workspaces":c.workspaces,"claude":control::find_claude()}))}
@@ -215,6 +217,11 @@ fn print_human(args:&[&str],v:&Value){
             for w in v["workspaces"].as_array().into_iter().flatten(){println!("  {}  {}  {}",w["id"].as_str().unwrap_or("?"),w["name"].as_str().unwrap_or("?"),w["path"].as_str().unwrap_or("?"));}
             if v["claude"].is_null(){println!("  ! Claude Code CLI not found on PATH or in ~/.local/bin");}
         }
+        Some("desk")=>{
+            println!("Remote Desktop: {}",if v["remoteDesktop"]==true{"ON"}else{"off"});
+            if v["settingsRejected"]==true{println!("  ! desk.json failed its integrity check: treated as off until saved again");}
+            for p in v["phones"].as_array().into_iter().flatten(){println!("  {}  {}{}{}{}",p["name"].as_str().unwrap_or("(removed phone)"),p["level"].as_str().unwrap_or("?"),if p["unattended"]==true{", unattended"}else{""},if p["unlock"]==true{", may unlock this PC"}else{""},if p["valid"]==true{""}else{"  (not valid: phone removed or paired again)"});}
+        }
         Some("remote")=>println!("Remote control: {}",if v["remoteControl"]==true{"ON"}else{"off"}),
         Some("workspace")=>println!("{}",serde_json::to_string_pretty(v).unwrap_or_default()),
         Some("start")=>println!("{}",if v["started"]==true{"Agent started."}else{"Agent is already running."}),
@@ -236,6 +243,7 @@ Usage:
   pygg-sync remote on|off|status let the paired phone run Claude Code here (off by default)
   pygg-sync usage on|off|status  share Claude's 5-hour/weekly limits via its status line
   pygg-sync remote any on|off     let the phone continue any Claude Code session, not only these folders
+  pygg-sync desk [on|off|allow <phone> view|control|revoke <phone>]  remote desktop (internal trial)
   pygg-sync conversations on|off|status share Claude's last reply, and the chat when opened on the phone
   pygg-sync projects on|off|status share git status and test/build results per project
   pygg-sync workspace add <path> [--name N] | remove <id> | list   folders the phone may use

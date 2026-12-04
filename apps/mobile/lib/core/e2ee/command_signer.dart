@@ -72,19 +72,22 @@ class CommandSigner {
 
   Future<bool> signs(String deviceId) async => (await pins.all())[deviceId]?.mode == 'required';
 
-  Future<Map<String, Object>?> envelope({required String deviceId, required String commandId, required String type, Map<String, Object?> fields = const {}}) async {
+  Future<Map<String, Object>?> envelope({required String deviceId, required String commandId, required String type, Map<String, Object?> fields = const {}, int? lifetimeMs}) async {
     final pin = (await pins.all())[deviceId];
     if (pin == null || pin.mode != 'required') return null;
     if (await distrusts?.call(deviceId) ?? false) throw const PcNoLongerTrusts();
     if (needsPresence(type, fields) && !await presence.confirm(_reason(type, fields))) throw const PresenceNotConfirmed();
     final phone = await keys.loadOrCreate();
-    final sealed = await sealCommand(deviceId: deviceId, pcX25519: pin.keys.x25519, phone: phone, commandId: commandId, type: type, createdAt: _now(), fields: fields);
+    final now = _now();
+    final sealed = await sealCommand(deviceId: deviceId, pcX25519: pin.keys.x25519, phone: phone, commandId: commandId, type: type, createdAt: now,
+        expires: lifetimeMs == null ? null : now + lifetimeMs, fields: fields);
     return sealed.envelope;
   }
 
   static String _reason(String type, Map<String, Object?> fields) => switch (type) {
         'decide' => 'Confirm it\'s you to allow this on your PC',
         'away' => 'Confirm it\'s you to turn Away off',
+        'desk.open' => 'Confirm it\'s you to see your PC\'s screen',
         _ => 'Confirm it\'s you to run this on your PC',
       };
 }

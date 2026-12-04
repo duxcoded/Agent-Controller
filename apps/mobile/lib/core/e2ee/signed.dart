@@ -17,7 +17,7 @@ import '../models.dart';
 import 'e2ee.dart';
 import 'pairing.dart';
 
-const commandTypes = {'start', 'prompt', 'stop', 'enqueue', 'cancel', 'move', 'pause', 'resume', 'diff', 'transcript', 'continue', 'decide', 'away'};
+const commandTypes = {'start', 'prompt', 'stop', 'enqueue', 'cancel', 'move', 'pause', 'resume', 'diff', 'transcript', 'continue', 'decide', 'away', 'desk.open', 'desk.close'};
 
 /// How long a signed command is valid (the PC refuses more than 150 s).
 const commandLifetimeMs = 120000;
@@ -126,5 +126,7 @@ bool needsPresence(String type, Map<String, Object?> fields) => switch (type) {
       'start' || 'prompt' || 'enqueue' || 'continue' => true,
       'decide' => fields['behavior'] == 'allow',
       'away' => fields['on'] == false,
+      // Seeing the PC's screen is at least as sensitive as running a command there.
+      'desk.open' => true,
       _ => false,
     };

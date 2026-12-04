@@ -92,6 +92,15 @@ List, attach and create tmux sessions; programs keep running when you close the 
 </td>
 </tr>
 <tr>
+<td colspan="2" valign="middle">
+
+### Remote Desktop <sub>preview</sub>
+
+See and control your Windows PC from the phone, end-to-end encrypted, and unlock it from the phone with your fingerprint and Windows PIN. Needs an NVIDIA GPU on the PC; set up from the command line for now. See the [remote desktop guide](docs/remote-desktop.md), which also covers the TURN server.
+
+</td>
+</tr>
+<tr>
 <td width="55%" valign="middle">
 
 ### Projects and Diffs
@@ -167,6 +176,16 @@ Phones pair with the PC face to face by QR. The relay only forwards sealed messa
 
 ---
 
+## How It Compares
+
+The official apps (Claude, ChatGPT · Codex, Cursor, GitHub Mobile) each follow their own agent. [Orca](https://github.com/stablyai/orca) is a desktop IDE for agents: you run them inside Orca, and it adds bots, orchestration and parallel worktrees.
+
+Pygg Sync takes the other path: **keep your tools, add your phone.** Your agents keep running in the terminal or IDE you already use; the hooks report every session, and the phone lets you approve, continue, queue, check usage, or open an SSH shell. Monitoring is fail-open, so if Pygg Sync stops, your agents keep working. The link between PC and phone is end-to-end encrypted, and the relay can be your own server.
+
+The full feature table is on the [website](https://agent.deskhub.cloud/#compare).
+
+---
+
 ## Supported Agents
 
 The desktop app finds the agents on your PC and installs Pygg Sync's hooks for them; uninstalling removes only what it added.
@@ -204,6 +223,8 @@ What each one can do from the phone (sessions, approvals, starting runs, usage) 
 ### Mobile App — Android 10+
 
 - **[Download the APK](https://github.com/nambean/Pygg-Sync/releases/latest)** (`pygg-sync-<version>.apk`) and install it. iOS is coming.
+
+The installer and the APK are not code-signed (Pygg Sync is non-commercial): Windows SmartScreen and Play Protect warn the first time. Click **More info › Run anyway** on Windows and **Install anyway** on Android, and compare the files with `SHA256SUMS.txt` in the release if you want to be sure. Details in the [remote desktop guide](docs/remote-desktop.md#1-install).
 
 ### Relay
 

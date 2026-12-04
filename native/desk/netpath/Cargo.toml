@@ -1,0 +1,16 @@
+[package]
+name = "netpath"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Remote Desktop R1d-3 spike: candidate sockets per interface, STUN server-reflexive discovery, routing str0m transmits by source address"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+if-addrs = "0.15"
+polling = "3"
+turn-client-proto = "0.8"
+
+# Member of the native/desk workspace; android-rx uses it as a path dependency.

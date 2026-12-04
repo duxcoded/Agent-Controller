@@ -85,6 +85,8 @@ async fn run()->Result<()>{
         match &task_queue{Some(q)=>r.with_queue(q.clone()),None=>r}
     });
     let poll_target:Arc<Mutex<relay::Target>>=Arc::new(Mutex::new(target.clone()));
+    // Remote desktop sessions (docs/remote-desktop/10): one at a time, opened by a signed desk.open.
+    let desk=pygg_sync_agent::desk_session::Manager::default();
     let (shutdown,rx)=watch::channel(false);
     let spool=if std::env::var("PYGG_SYNC_HOOK_SPOOL").as_deref()==Ok("1"){
         collector_token.as_ref().and_then(|secret|pygg_sync_spool::Spool::open(&dir.join("hook-spool.sqlite"),secret,Duration::from_millis(100)).ok())
@@ -101,7 +103,7 @@ async fn run()->Result<()>{
     // Command long-poll: only while connected and Remote control is on; commands run once each.
     let poller=runner.clone().map(|runner|{
         let target=poll_target.clone();let changed=changed.clone();let client=client.clone();let mut stop=rx.clone();
-        let projects=projects.clone();let dir=dir.clone();let store=store.clone();let e2ee=e2ee.clone();let approvals=approvals.clone();
+        let projects=projects.clone();let dir=dir.clone();let store=store.clone();let e2ee=e2ee.clone();let approvals=approvals.clone();let desk=desk.clone();
         tokio::spawn(async move{
             loop{
                 let current=target.lock().map(|t|t.clone()).unwrap_or(relay::Target::Off);
@@ -111,6 +113,13 @@ async fn run()->Result<()>{
                     let required=e2ee.as_ref().is_some_and(|e|e.required());
                     match (&current,runner.config().enabled||sharing||required){
                         (relay::Target::On{url,token},true)=>{
+                            // Remote desktop on: keep a TURN credential ready in the background.
+                            if e2ee.as_ref().is_some_and(|e|e.desk_enabled()){
+                                let (desk,client,url,token)=(desk.clone(),client.clone(),url.clone(),token.clone());
+                                tokio::spawn(async move{desk.keep_turn_ready(&client,&url,&token,now_ms()).await;desk.keep_warm(&client,&url,&token,now_ms()).await;});
+                            }else{
+                                let desk=desk.clone();tokio::spawn(async move{desk.drop_warm().await;});
+                            }
                             let raw=pygg_sync_agent::control::poll_raw(&client,&pygg_sync_agent::control::commands_url(url),token).await;
                             if raw.is_empty(){tokio::time::sleep(Duration::from_millis(500)).await;}
                             let mut commands=vec![];
@@ -122,6 +131,24 @@ async fn run()->Result<()>{
                                         Ok((pygg_sync_agent::signed::Inner::Command(c),phone))=>commands.push((c,Some(phone))),
                                         Ok((pygg_sync_agent::signed::Inner::Decide{approval_id,behavior,answers,approval_digest,remember},_))=>{approvals.resolve_signed(&approval_id,&behavior,answers,&approval_digest,remember);}
                                         Ok((pygg_sync_agent::signed::Inner::Away{on},_))=>approvals.set_away_signed(on,now_ms()),
+                                        Ok((pygg_sync_agent::signed::Inner::DeskOpen{command_id,session_id,perm,offer,viewer},phone))=>{
+                                            // Answered on its own task: the helper takes up to a few seconds.
+                                            let (Some(rt),Some((x,ed)))=(e2ee.clone(),e2ee.as_ref().and_then(|e|e.phone(&phone)))else{continue};
+                                            let (desk,client,url,token,runner)=(desk.clone(),client.clone(),url.clone(),token.clone(),runner.clone());
+                                            tokio::spawn(async move{
+                                                let req=pygg_sync_agent::desk_session::OpenRequest{command_id:command_id.clone(),session_id,perm,offer,viewer};
+                                                let (body,refused)=desk.open(rt.clone(),&client,&url,&token,req,now_ms()).await;
+                                                if let Some(e)=refused{runner.refuse(&command_id,e);}
+                                                let Some(sealed)=pygg_sync_agent::envelope::seal_reply(rt.device(),&command_id,&x,&ed,rt.keys(),&body)else{return};
+                                                let mut u=url.clone();u.set_path("/v1/devices/desk");
+                                                let t=std::time::Instant::now();
+                                                match client.post(u).bearer_auth(&token).json(&sealed).send().await.and_then(|r|r.error_for_status()){
+                                                    Ok(r)=>eprintln!("remote desktop: answer delivered in {} ms ({:?})",t.elapsed().as_millis(),r.version()),
+                                                    Err(e)=>eprintln!("remote desktop: answer not delivered: {e}"),
+                                                }
+                                            });
+                                        }
+                                        Ok((pygg_sync_agent::signed::Inner::DeskClose{session_id,viewer},_))=>desk.close(&session_id,&viewer),
                                         Err(e)=>{
                                             eprintln!("signed command refused: {e:?}");
                                             // Too old or too far ahead (the phone's clock is off): tell the phone
@@ -317,7 +344,7 @@ async fn run()->Result<()>{
         let trusted_phones:Vec<String>=e2ee.as_ref().filter(|e|e.required()).map(|e|e.trusted_ids()).unwrap_or_default();
         let viewers:Option<Vec<String>>=e2ee.as_ref().filter(|e|e.required()).and_then(|e|e.trusted_viewers(&url.origin().ascii_serialization()));
         let payload=Heartbeat{protocol:1,device_id:&device,name:&name,platform:local::platform(),providers:&providers,inventory:&inventory,sessions:&sessions,collector_enabled:enabled,quota:sample.as_ref(),quotas:&samples,approvals:&pending,away:approvals.report(),
-            remote_control:runner.as_ref().map(|_|control.is_some()),workspaces:&workspaces,managed:&managed,command_results:&results,queues:&queues,projects:&project_views,
+            remote_control:runner.as_ref().map(|_|control.is_some()),remote_desktop:e2ee.as_ref().filter(|e|e.required()).map(|e|e.desk_enabled()),workspaces:&workspaces,managed:&managed,command_results:&results,queues:&queues,projects:&project_views,
             signed:e2ee.as_ref().is_some_and(|e|e.required()).then_some(true),trusted_phones:e2ee.as_ref().is_some_and(|e|e.required()).then_some(trusted_phones.as_slice()),viewers:viewers.as_deref()};
         // Signed commands required: the relay gets the skeleton and the sealed, signed box (docs/51 step 4).
         let body=match e2ee.as_ref().filter(|e|e.required()){

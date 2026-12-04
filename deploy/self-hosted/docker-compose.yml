@@ -16,8 +16,29 @@ services:
       dockerfile: deploy/self-hosted/Dockerfile
     network_mode: host
     restart: unless-stopped
+    # Remote desktop (optional): the relay hands PCs and phones short-lived credentials for the
+    # TURN server below. Empty = no TURN; remote desktop then works only where a direct path exists.
+    environment:
+      PYGG_TURN_SECRET: ${PYGG_TURN_SECRET:-}
+      PYGG_TURN_URLS: ${PYGG_TURN_URLS:-}
     volumes:
       - relay-data:/data
+  # Remote desktop TURN server (coturn). Started only with: docker compose --profile desk up -d
+  # Guide: docs/remote-desktop.md. Opens UDP/TCP 3478 and UDP 49160-49260.
+  turn:
+    image: coturn/coturn:4.6.2
+    profiles: [desk]
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["sh", "/turn.sh"]
+    environment:
+      PYGG_TURN_SECRET: ${PYGG_TURN_SECRET:-}
+      PYGG_TURN_EXTERNAL_IP: ${PYGG_TURN_EXTERNAL_IP:-}
+      PYGG_SYNC_DOMAIN: ${PYGG_SYNC_DOMAIN:-}
+    volumes:
+      - ./turn.sh:/turn.sh:ro
+    cpus: 2
+    mem_limit: 512m
   caddy:
     image: caddy:2.8-alpine
     network_mode: host

@@ -21,3 +21,9 @@ apps/desktop-ui/src-tauri/tauri.windows.generated.json
 dist/
 .claude/worktrees/
 .idea/
+
+# R1e test photos (local only)
+docs/remote-desktop/r1e-photos/
+
+# Remote desktop trial (docs/remote-desktop/12): built from native/desk/android-rx, never committed
+apps/mobile/android/app/src/main/jniLibs/

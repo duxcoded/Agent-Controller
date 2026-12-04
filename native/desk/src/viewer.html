@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pygg desk R1d viewer</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;background:#000}
+#s{position:fixed;left:8px;bottom:6px;color:#3CCB93;font:12px monospace}</style></head>
+<body><video id="v" autoplay muted playsinline></video><div id="s">connecting…</div>
+<script>
+// R1d-1 viewer: standard browser WebRTC receiver (libwebrtc), tuned for lowest latency:
+// receive-only H.264 and jitterBufferTarget = 0 (smallest buffer the browser allows).
+const s = document.getElementById('s'), v = document.getElementById('v');
+(async () => {
+  const pc = new RTCPeerConnection();
+  const tr = pc.addTransceiver('video', {direction: 'recvonly'});
+  const caps = RTCRtpReceiver.getCapabilities('video').codecs.filter(c => c.mimeType === 'video/H264');
+  if (caps.length && tr.setCodecPreferences) tr.setCodecPreferences(caps);
+  try { tr.receiver.jitterBufferTarget = 0; } catch (e) {}
+  try { tr.receiver.playoutDelayHint = 0; } catch (e) {}
+  pc.ontrack = e => { v.srcObject = new MediaStream([e.track]); };
+  pc.onconnectionstatechange = () => { s.textContent = pc.connectionState; };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(r => { if (pc.iceGatheringState === 'complete') r(); else pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
+  const res = await fetch('/offer', {method: 'POST', body: pc.localDescription.sdp});
+  await pc.setRemoteDescription({type: 'answer', sdp: await res.text()});
+  setInterval(async () => {
+    const st = await pc.getStats(); let t = '';
+    st.forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      const jb = r.jitterBufferEmittedCount ? (1000 * r.jitterBufferDelay / r.jitterBufferEmittedCount).toFixed(1) : '?';
+      t = `${pc.connectionState} · ${r.framesPerSecond || 0} fps · jitter buffer ${jb} ms · decoder ${r.decoderImplementation || '?'} · lost ${r.packetsLost}`; } });
+    s.textContent = t || pc.connectionState;
+  }, 1000);
+})().catch(e => { s.textContent = 'error: ' + e; });
+</script></body></html>

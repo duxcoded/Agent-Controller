@@ -18,7 +18,7 @@
     "dev:server": "node apps/server/src/index.mjs",
     "dev:landing": "node apps/landing/start.mjs",
     "dev:desktop-ui": "npm run dev -w @pygg-sync/desktop-ui",
-    "native:build": "cargo build --release --manifest-path native/Cargo.toml",
+    "native:build": "node scripts/build-native.mjs",
     "native:test": "cargo test --manifest-path native/Cargo.toml",
     "native:probe": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --probe",
     "native:doctor": "cargo run --manifest-path native/Cargo.toml -p pygg-sync-agent -- --doctor",

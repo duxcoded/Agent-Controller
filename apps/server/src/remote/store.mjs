@@ -1,6 +1,10 @@
 import {DatabaseSync} from 'node:sqlite';
 import {parseHeartbeat,validAnswers,COMMAND_TTL_MS} from '../../../../packages/protocol/src/index.mjs';
-import {RUN_AGENTS} from '../../../../packages/protocol/src/control.mjs';
+import {RUN_AGENTS,DESK_TYPES} from '../../../../packages/protocol/src/control.mjs';
+/** Remote desktop: a sealed answer waits this long for its phone, and is handed over once. */
+export const DESK_REPLY_TTL_MS=60000;
+/** `desk.open` per phone per PC per minute. */
+export const DESK_OPENS_PER_MINUTE=6;
 /** Activity kept per PC (7 days at most), so one busy PC never pushes out another's history. */
 export const ACTIVITY_PER_DEVICE=2000;
 /** Hard bound for the whole table, far above normal use. */
@@ -45,7 +49,7 @@ export class RemoteStore{
       // Additive, no version change (an older v14 relay still opens the file):
       // which code connected which PC (kept 1 hour), so a hosted dashboard can tell its own code
       // was redeemed; when the history caps last dropped rows of a PC; and a time index.
-      this.db.exec('CREATE TABLE IF NOT EXISTS device_claims(hash TEXT PRIMARY KEY,device_id TEXT NOT NULL,claimed_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS activity_trims(device_id TEXT PRIMARY KEY,trimmed_until INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS activity_device_time ON activity(device_id,received_at);');
+      this.db.exec('CREATE TABLE IF NOT EXISTS device_claims(hash TEXT PRIMARY KEY,device_id TEXT NOT NULL,claimed_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS desk_replies(command_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,body TEXT NOT NULL,created_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS activity_trims(device_id TEXT PRIMARY KEY,trimmed_until INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS activity_device_time ON activity(device_id,received_at);');
     }catch(e){this.db.close();throw e;}
   }
   save(heartbeat,now){
@@ -183,8 +187,11 @@ export class RemoteStore{
   queueSigned(c,viewerId,now){
     const last=this.latest(c.deviceId);
     if(!last||now-last.lastSeen>=60000)return 'remote_control_off';
-    if(!['diff','transcript','continue','decide','away'].includes(c.type)&&last.heartbeat.remoteControl!==true)return 'remote_control_off';
+    // Remote desktop has its own switch on the PC, separate from Remote control.
+    if(DESK_TYPES.includes(c.type)){if(last.heartbeat.remoteDesktop!==true)return 'remote_desktop_off';}
+    else if(!['diff','transcript','continue','decide','away'].includes(c.type)&&last.heartbeat.remoteControl!==true)return 'remote_control_off';
     if(c.expires<=now)return 'expired';
+    if(c.type==='desk.open'&&this.db.prepare("SELECT count(*) AS n FROM commands WHERE device_id=? AND viewer_id=? AND type='desk.open' AND created_at>?").get(c.deviceId,viewerId,now-60000).n>=DESK_OPENS_PER_MINUTE)return 'rate_limit';
     this.db.exec('BEGIN IMMEDIATE');
     try{
       if(this.db.prepare('SELECT 1 FROM commands WHERE command_id=?').get(c.commandId)){this.db.exec('ROLLBACK');return 'duplicate';}
@@ -248,6 +255,33 @@ export class RemoteStore{
     this.db.prepare('UPDATE commands SET result=?,finished_at=? WHERE command_id=?').run(JSON.stringify({commandId:t.commandId,ok:true}),now,t.commandId);
     return true;
   }
+  /** PC uploads the sealed answer to a delivered `desk.open` of its own; the first one counts. */
+  saveDesk(deviceId,d,now){
+    const c=this.db.prepare("SELECT 1 FROM commands WHERE command_id=? AND device_id=? AND type='desk.open' AND delivered_at IS NOT NULL AND result IS NULL AND created_at>?").get(d.commandId,deviceId,now-DESK_REPLY_TTL_MS);
+    if(!c)return false;
+    this.db.prepare('DELETE FROM desk_replies WHERE created_at<?').run(now-DESK_REPLY_TTL_MS);
+    const r=this.db.prepare('INSERT OR IGNORE INTO desk_replies VALUES(?,?,?,?)').run(d.commandId,deviceId,JSON.stringify({commandId:d.commandId,sealed:d.sealed,sig:d.sig}),now);
+    if(!r.changes)return false;
+    this.db.prepare('UPDATE commands SET result=?,finished_at=? WHERE command_id=? AND result IS NULL').run(JSON.stringify({commandId:d.commandId,ok:true}),now,d.commandId);
+    return true;
+  }
+  /** Only the phone that sent the `desk.open`, once, within DESK_REPLY_TTL_MS. */
+  takeDesk(commandId,viewerId,now){
+    const c=this.db.prepare("SELECT viewer_id FROM commands WHERE command_id=? AND type='desk.open'").get(commandId);
+    if(!c)return {status:404,body:{error:'not_found'}};
+    if(c.viewer_id!==viewerId)return {status:403,body:{error:'wrong_viewer'}};
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      const d=this.db.prepare('SELECT * FROM desk_replies WHERE command_id=?').get(commandId);
+      if(!d){this.db.exec('COMMIT');return {status:404,body:{error:'not_ready'}};}
+      this.db.prepare('DELETE FROM desk_replies WHERE command_id=?').run(commandId);
+      this.db.exec('COMMIT');
+      if(now-d.created_at>DESK_REPLY_TTL_MS)return {status:410,body:{error:'expired'}};
+      return {status:200,body:JSON.parse(d.body)};
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  /** Is this PC online with Remote Desktop on (latest heartbeat)? */
+  deskOn(deviceId,now){const l=this.latest(deviceId);return !!l&&now-l.lastSeen<60000&&l.heartbeat.remoteDesktop===true;}
   readTranscript(commandId,viewerId,now){
     const c=this.db.prepare("SELECT viewer_id FROM commands WHERE command_id=? AND type='transcript'").get(commandId);
     if(!c)return {status:404,body:{error:'not_found'}};
@@ -347,7 +381,7 @@ export class RemoteStore{
       const v=parseHeartbeat(JSON.parse(row.heartbeat));
       if(viewerId&&!visibleFor(v,viewerId))continue;
       const online=now>=row.last_seen&&now-row.last_seen<60000;
-      devices.push({...v,quota:freshQuota(v.quota,{now,deviceOnline:online}),quotas:(v.quotas??(v.quota?[v.quota]:[])).map(q=>freshQuota(q,{now,deviceOnline:online})).filter(Boolean),lastSeen:row.last_seen,online,approvals:online?this.pendingApprovals(row.device_id,now):[],away:this.away(row.device_id),commandResults:undefined,remoteControl:online&&v.remoteControl===true,workspaces:v.workspaces??[],managed:v.managed??[],commands:viewerId?this.recentCommands(row.device_id,viewerId,now):[],...(v.sessions===undefined?{}:{sessions:ageSessionSnapshot(v.sessions,{now,deviceOnline:online})})});
+      devices.push({...v,quota:freshQuota(v.quota,{now,deviceOnline:online}),quotas:(v.quotas??(v.quota?[v.quota]:[])).map(q=>freshQuota(q,{now,deviceOnline:online})).filter(Boolean),lastSeen:row.last_seen,online,approvals:online?this.pendingApprovals(row.device_id,now):[],away:this.away(row.device_id),commandResults:undefined,remoteControl:online&&v.remoteControl===true,remoteDesktop:online&&v.remoteDesktop===true,workspaces:v.workspaces??[],managed:v.managed??[],commands:viewerId?this.recentCommands(row.device_id,viewerId,now):[],...(v.sessions===undefined?{}:{sessions:ageSessionSnapshot(v.sessions,{now,deviceOnline:online})})});
     }
     return devices;
   }
@@ -356,6 +390,7 @@ export class RemoteStore{
     const remove=this.db.prepare('DELETE FROM devices WHERE device_id=?');
     this.db.exec('BEGIN IMMEDIATE');
     try{for(const row of rows)if(!allowed.has(row.device_id)||now-row.last_seen>30*86400000)remove.run(row.device_id);
+      this.db.prepare('DELETE FROM desk_replies WHERE created_at<?').run(now-DESK_REPLY_TTL_MS);
       this.db.prepare('DELETE FROM activity WHERE received_at<?').run(now-7*86400000);
       const activityDevices=this.db.prepare('SELECT DISTINCT device_id FROM activity').all();
       for(const row of activityDevices)if(!allowed.has(row.device_id))this.db.prepare('DELETE FROM activity WHERE device_id=?').run(row.device_id);

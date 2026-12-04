@@ -43,6 +43,69 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - run: cargo test --workspace --no-fail-fast --manifest-path native/Cargo.toml
+  desk:
+    # Remote desktop (Windows): the desk workspace's tests, then the pinned release build
+    # (helper + unlock service SHA-256 compiled into the agent and CLI). The unsigned binaries
+    # are kept as a build artifact; see docs/remote-desktop.md.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cargo test --workspace --no-fail-fast --manifest-path native/desk/Cargo.toml
+      - run: node scripts/build-native.mjs
+      - name: SHA-256 of the release programs
+        shell: pwsh
+        run: |
+          $files = 'pygg-sync','pygg-sync-agent','pygg-sync-hook','pygg-sync-desk','pygg-sync-desk-svc' |
+            ForEach-Object { "native/target/release/$_.exe" }
+          Get-FileHash $files -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Tee-Object native/target/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pygg-sync-windows-x64-unsigned
+          path: |
+            native/target/release/pygg-sync.exe
+            native/target/release/pygg-sync-agent.exe
+            native/target/release/pygg-sync-hook.exe
+            native/target/release/pygg-sync-desk.exe
+            native/target/release/pygg-sync-desk-svc.exe
+            native/target/release/SHA256SUMS.txt
+  desk-android:
+    # The phone app with remote desktop: the Rust WebRTC receiver (arm64) and an APK built with
+    # PYGG_DESK=1. Without a release key the APK is signed with the runner's debug key, so each
+    # CI APK installs fresh (uninstall the previous one first). See docs/remote-desktop.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build the receiver library
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android29-clang"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android29-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          cargo build --release --target aarch64-linux-android --manifest-path native/desk/android-rx/Cargo.toml
+          mkdir -p apps/mobile/android/app/src/main/jniLibs/arm64-v8a
+          cp native/desk/android-rx/target/aarch64-linux-android/release/libdesk_rx.so apps/mobile/android/app/src/main/jniLibs/arm64-v8a/
+      - working-directory: apps/mobile
+        run: flutter build apk --release --dart-define=PYGG_DESK=1 --target-platform android-arm64
+      - run: sha256sum apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pygg-sync-android-arm64-desk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
   desktop-ui:
     runs-on: ubuntu-latest
     steps:

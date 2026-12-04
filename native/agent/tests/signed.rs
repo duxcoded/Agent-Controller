@@ -132,3 +132,31 @@ fn the_shared_signed_vectors_are_accepted(){
         signed::open(&e,v["device_id"].as_str().unwrap(),&pc,&trust,e.created_at,e.created_at+1000,&Seen::default()).unwrap();
     }
 }
+
+// Remote desktop (docs/remote-desktop/10).
+#[test]
+fn desk_open_is_short_lived_strict_and_needs_a_clean_replay_list(){
+    let w=world();let seen=Seen::default();
+    let sid=uuid::Uuid::new_v4().to_string();
+    let ok=env(&w,&w.phone,"desk.open",NOW-1000,NOW+29_000,json!({"sessionId":sid,"perm":"view","offer":"v=0\r\n","client":{"name":"desk-phone","proto":1}}));
+    let o=open(&w,&ok,&seen).unwrap();
+    let Inner::DeskOpen{session_id,perm,viewer,offer,command_id}=o.inner else{panic!("desk.open")};
+    assert_eq!((session_id.as_str(),perm,viewer,offer.as_str()),(sid.as_str(),pygg_sync_agent::desk::Level::View,w.phone.public().ed25519,"v=0\r\n"));
+    assert_eq!(command_id,ok["commandId"].as_str().unwrap());
+    assert_eq!(open(&w,&env(&w,&w.phone,"desk.open",NOW-1000,NOW+60_000,json!({"sessionId":sid,"perm":"view","offer":"v=0"})),&seen).err(),Some(Rejected::Expired),"desk.open lives 30 s at most");
+    for bad in [json!({"sessionId":sid,"perm":"admin","offer":"v=0"}),json!({"sessionId":"x","perm":"view","offer":"v=0"}),json!({"sessionId":sid,"perm":"view","offer":"v=0","input":true}),json!({"sessionId":sid,"perm":"view","offer":"x".repeat(13*1024)})]{
+        assert_eq!(open(&w,&env(&w,&w.phone,"desk.open",NOW-1000,NOW+20_000,bad.clone()),&seen).err(),Some(Rejected::Mismatch),"{bad}");
+    }
+    let close=env(&w,&w.phone,"desk.close",NOW-1000,NOW+20_000,json!({"sessionId":sid}));
+    assert!(matches!(open(&w,&close,&seen).unwrap().inner,Inner::DeskClose{..}));
+    // A replay list that exists but cannot be read: remote desktop refuses, other commands still work.
+    let dir=tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("e2ee-seen.json"),b"{not json").unwrap();
+    let broken=Seen::persistent(dir.path(),NOW);
+    assert!(!broken.healthy());
+    assert_eq!(open(&w,&env(&w,&w.phone,"desk.open",NOW-1000,NOW+20_000,json!({"sessionId":sid,"perm":"view","offer":"v=0"})),&broken).err(),Some(Rejected::ReplayStore));
+    assert!(open(&w,&env(&w,&w.phone,"away",NOW-1000,NOW+20_000,json!({"on":true})),&broken).is_ok());
+    assert!(broken.healthy(),"healthy again once written");
+    let fresh=tempfile::tempdir().unwrap();
+    assert!(Seen::persistent(fresh.path(),NOW).healthy(),"no file yet is fine");
+}

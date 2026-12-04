@@ -1,3 +1,4 @@
+import '../features/desk/desk_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +27,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(path:'/settings',builder:(_,__)=>const SettingsPage()),
     GoRoute(path:'/tasks',builder:(_,__)=>const TasksPage()),
     GoRoute(path:'/devices',builder:(_,__)=>const DevicesPage()),
+    GoRoute(path:'/desk/:id',builder:(_,state)=>DeskPage(deviceId:state.pathParameters['id']!)),
     GoRoute(path:'/notifications',builder:(_,__)=>const NotificationsPage()),
     GoRoute(path:'/onboarding',builder:(_,__)=>const OnboardingPage()),
     GoRoute(path:'/ssh',builder:(_,__)=>const SshHomePage(),routes:[

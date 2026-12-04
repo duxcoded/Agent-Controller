@@ -1,0 +1,24 @@
+[package]
+name = "desk-rx"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Remote Desktop R1d-2 spike: str0m WebRTC receiver for Android, used from Java over JNI"
+
+# Standalone, like native/desk: not part of the main workspace.
+[workspace]
+
+[lib]
+name = "desk_rx"
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1"
+netpath = { path = "../netpath" }
+jni = "0.21"
+libc = "0.2"
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+
+[profile.release]
+lto = "thin"
+strip = true
