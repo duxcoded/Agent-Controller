@@ -1,10 +1,10 @@
 # Building Pygg Sync yourself
 
-Windows and Android have ready-made downloads on [GitHub Releases](https://github.com/my-pc/Pygg-Sync/releases/latest). **macOS and iOS are ready too**; Pygg Sync is a non-commercial open-source project without an Apple developer account for public distribution, so you build them from this repository with your own Mac. It takes about 15 minutes the first time.
+Windows and Android have ready-made downloads on [GitHub Releases](https://github.com/nambean/Pygg-Sync/releases/latest). **macOS and iOS are ready too**; Pygg Sync is a non-commercial open-source project without an Apple developer account for public distribution, so you build them from this repository with your own Mac. It takes about 15 minutes the first time.
 
 Everything below starts from a clone:
 ```sh
-git clone https://github.com/my-pc/Pygg-Sync.git
+git clone https://github.com/nambean/Pygg-Sync.git
 cd Pygg-Sync
 npm ci
 ```

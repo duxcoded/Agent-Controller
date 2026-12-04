@@ -37,4 +37,4 @@ Folder paths, session ids, full transcripts, files and your agents' credentials 
 Pygg Sync is a developer tool and is not directed at children under 13.
 
 ## Contact
-Open an issue at https://github.com/my-pc/Pygg-Sync, or use the contact address on the store listing.
+Open an issue at https://github.com/nambean/Pygg-Sync, or use the contact address on the store listing.

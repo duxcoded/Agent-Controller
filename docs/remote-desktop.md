@@ -16,7 +16,7 @@ Setup is done from the command line on the PC (section 2).
 Pygg Sync is a non-commercial open-source project, so its programs are **not code-signed** (a signing certificate costs money every year). Windows and Android warn about that; here is how to install anyway, and how to check that what you install is what was built.
 
 ### PC
-1. Download `pygg-sync-<version>-x64-setup.exe` from the [releases](https://github.com/my-pc/Pygg-Sync/releases/latest).
+1. Download `pygg-sync-<version>-x64-setup.exe` from the [releases](https://github.com/nambean/Pygg-Sync/releases/latest).
 2. Check it (optional, recommended): in PowerShell run `Get-FileHash .\pygg-sync-<version>-x64-setup.exe` and compare the hash with `SHA256SUMS.txt` in the same release.
 3. Run it. **SmartScreen** says "Windows protected your PC": click **More info › Run anyway**. If your browser blocks the download, choose **Keep**.
 
