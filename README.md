@@ -16,7 +16,7 @@
   Follow and control the coding agents on your PC from your phone. Claude Code, Codex, Cursor and more keep working on your machine; your phone tells you when one needs you, lets you answer, starts the next task, and opens a terminal when you need one. Open source and end-to-end encrypted.
 </p>
 
-<h3 align="center"><a href="https://github.com/nambean/Pygg-Sync/releases/latest"><ins>Download Pygg Sync</ins></a> &nbsp;·&nbsp; <a href="https://agent.deskhub.cloud"><ins>Website →</ins></a></h3>
+<h3 align="center"><a href="https://github.com/nambean/Pygg-Sync/releases/latest"><ins>Download Pygg Sync</ins></a> &nbsp;·&nbsp; <a href="https://agent.deskhub.cloud"><ins>Website →</ins></a> &nbsp;·&nbsp; <a href="docs/self-hosting.md"><ins>Self-host</ins></a></h3>
 
 <p align="center">
   <img src="docs/screenshots/tablet-home.webp" alt="Pygg Sync on a tablet: 2 sessions running, nothing needs you" width="820" />
