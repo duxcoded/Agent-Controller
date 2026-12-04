@@ -1,6 +1,6 @@
 {
   "name": "@pygg-sync/cli",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Pygg Sync: monitor Claude Code and Cursor running on your PC from your phone. One command installs fail-open hooks and a background agent. Developer preview, unsigned.",
   "license": "MIT",
   "bin": {
@@ -14,7 +14,7 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@pygg-sync/win32-x64": "1.1.1"
+    "@pygg-sync/win32-x64": "1.2.0"
   },
   "keywords": [
     "claude-code",

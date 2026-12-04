@@ -1500,7 +1500,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-agent"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1528,7 +1528,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-cli"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1540,7 +1540,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-e2ee"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "aes-gcm",
  "ed25519-dalek",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-hook"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "chrono",
  "pygg-sync-spool",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-spool"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "pygg-sync-vault"
-version = "1.1.1"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "keyring",
