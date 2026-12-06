@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Without these iOS never shows the permission prompt (and local_auth crashes on Face ID). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Pygg Sync uses the camera to scan the pairing QR code shown on your PC.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pygg Sync uses Face ID to confirm it is you before approving actions.</string>
 	<!-- pyggsync://widget/... : taps on the home-screen widgets (home_widget). -->
 	<key>CFBundleURLTypes</key>
 	<array>
