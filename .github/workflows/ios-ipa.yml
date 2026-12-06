@@ -22,6 +22,11 @@ jobs:
         run: flutter pub get
       - working-directory: apps/mobile
         run: flutter build ios --release --no-codesign
+      - name: Check camera permission is built in
+        working-directory: apps/mobile
+        run: |
+          plutil -p build/ios/iphoneos/Runner.app/Info.plist | grep -E 'NSCameraUsageDescription|NSFaceIDUsageDescription'
+          grep -c 'PERMISSION_CAMERA=1' ios/Pods/Pods.xcodeproj/project.pbxproj
       - name: Package Runner.app as an .ipa
         working-directory: apps/mobile
         run: |
