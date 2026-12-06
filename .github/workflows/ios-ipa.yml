@@ -1,0 +1,35 @@
+name: iOS IPA (unsigned)
+# Builds the phone app for iPhone/iPad without code signing. The .ipa is signed and installed
+# on the device afterwards with your own Apple ID (Sideloadly, AltStore, or Xcode).
+on:
+  push:
+    branches: [ios-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Same pin as the Android build in ci.yml and docs/building.md.
+          flutter-version: 3.47.8
+      - working-directory: apps/mobile
+        run: flutter pub get
+      - working-directory: apps/mobile
+        run: flutter build ios --release --no-codesign
+      - name: Package Runner.app as an .ipa
+        working-directory: apps/mobile
+        run: |
+          rm -rf ipa && mkdir -p ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app ipa/Payload/
+          cd ipa && zip -qry ../pygg-sync-ios-unsigned.ipa Payload
+          cd .. && shasum -a 256 pygg-sync-ios-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pygg-sync-ios-unsigned
+          path: apps/mobile/pygg-sync-ios-unsigned.ipa
